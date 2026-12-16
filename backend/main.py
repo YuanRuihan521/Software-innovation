@@ -1,0 +1,364 @@
+import hashlib
+import os
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from typing import Annotated, Literal
+from uuid import uuid4
+
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy import (
+    JSON,
+    Integer,
+    String,
+    UniqueConstraint,
+    create_engine,
+    delete,
+    select,
+    update,
+)
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import DeclarativeBase, Session, mapped_column
+
+from .planner import Plan, preview
+from .rules import compare, extract, rank
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Task(Base):
+    __tablename__ = "tasks"
+    id = mapped_column(String(32), primary_key=True)
+    owner = mapped_column(String(64), index=True, nullable=False)
+    meta = mapped_column(JSON, nullable=False)
+    version = mapped_column(Integer, nullable=False)
+    snapshot = mapped_column(JSON, nullable=False)
+
+
+class Proposal(Base):
+    __tablename__ = "proposals"
+    id = mapped_column(String(32), primary_key=True)
+    owner = mapped_column(String(64), index=True, nullable=False)
+    task = mapped_column(String(32), index=True, nullable=False)
+    base = mapped_column(Integer, nullable=False)
+    source = mapped_column(String(64), nullable=False)
+    body = mapped_column(JSON, nullable=False)
+    state = mapped_column(String(16), default="pending")
+
+
+class Revision(Base):
+    __tablename__ = "revisions"
+    __table_args__ = (
+        UniqueConstraint("task", "version"),
+        UniqueConstraint("owner", "request"),
+        UniqueConstraint("owner", "source", "task"),
+    )
+    id = mapped_column(String(32), primary_key=True)
+    owner = mapped_column(String(64), nullable=False)
+    request = mapped_column(String(64), nullable=False)
+    task = mapped_column(String(32), nullable=False)
+    version = mapped_column(Integer, nullable=False)
+    source = mapped_column(String(64), nullable=False)
+    body = mapped_column(JSON, nullable=False)
+
+
+Label = Annotated[str, Field(min_length=1, max_length=80)]
+
+
+class Notice(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    course: Label
+    term: Label
+    cohort: Label
+    title: Label
+    group: Label | None = None
+    lab: Label | None = None
+    text: str = Field(min_length=1, max_length=8000)
+    published: AwareDatetime | None = None
+    kind: Literal["手动补充", "截图识别", "PDF 文本", "通知原文"] = "通知原文"
+    page: int | None = Field(default=None, gt=0)
+    task: str | None = None
+
+    @model_validator(mode="after")
+    def validate_page(self):
+        if (self.kind == "PDF 文本") != (self.page is not None):
+            raise ValueError("PDF 文本需要真实页码，其他来源请勿指定页码")
+        return self
+
+
+class Decision(BaseModel):
+    base: int = Field(ge=0)
+    request: str = Field(min_length=8, max_length=64)
+    reason: str = Field(default="", max_length=300)
+
+
+def digest(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def identity(auth: Annotated[HTTPAuthorizationCredentials, Depends(HTTPBearer())]):
+    if len(auth.credentials) < 32:
+        raise HTTPException(401, "需要有效的本机标识")
+    return digest(auth.credentials)
+
+
+def database():
+    with Session(engine, expire_on_commit=False) as db:
+        yield db
+
+
+DB = Annotated[Session, Depends(database)]
+User = Annotated[str, Depends(identity)]
+engine = create_engine(
+    os.getenv("DATABASE_URL", "sqlite:///./keji.db"), hide_parameters=True
+)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    Base.metadata.create_all(engine)
+    yield
+
+
+app = FastAPI(title="课迹", version="0.1", lifespan=lifespan)
+
+
+def owned(db, model, key, user):
+    item = db.get(model, key)
+    if not item or item.owner != user:
+        raise HTTPException(404, "记录不存在")
+    return item
+
+
+def view(t):
+    return {"id": t.id, "meta": t.meta, "version": t.version, "snapshot": t.snapshot}
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.get("/tasks")
+def tasks(db: DB, user: User):
+    return [
+        view(t)
+        for t in db.scalars(select(Task).filter_by(owner=user).order_by(Task.id))
+    ]
+
+
+@app.get("/tasks/{key}/history")
+def history(key: str, db: DB, user: User):
+    owned(db, Task, key, user)
+    return [
+        dict(version=r.version, **r.body)
+        for r in db.scalars(
+            select(Revision)
+            .filter_by(owner=user, task=key)
+            .order_by(Revision.version.desc())
+        )
+    ]
+
+
+def propose(db, user, key, base, source, **body):
+    ref = uuid4().hex
+    db.add(Proposal(id=ref, owner=user, task=key, base=base, source=source, body=body))
+    db.commit()
+    return dict(proposal=ref, task=key, base=base, source=source, **body)
+
+
+@app.post("/compare")
+def analyze(notice: Notice, db: DB, user: User):
+    meta = notice.model_dump(
+        include={"course", "cohort", "term", "title", "lab", "group"}
+    )
+    source = digest(user + notice.model_dump_json(exclude={"task"}))
+    changes, questions = extract(notice, source)
+    ranked = rank(notice, changes, db.scalars(select(Task).filter_by(owner=user)))
+    if notice.task:
+        task = owned(db, Task, notice.task, user)
+        if not any(t["id"] == task.id for t in ranked):
+            raise HTTPException(409, "课程、学期、班级、实验或小组不符")
+        key, base, old, meta = task.id, task.version, task.snapshot, task.meta
+    else:
+        key, base, old = digest("new" + source)[:32], 0, {}
+    snapshot, diff, warnings = compare(old, changes)
+    if not diff:
+        questions.append("没有新的可确认条款，请核对原文或手动补充")
+    if (
+        db.get(Task, key)
+        and not base
+        or db.scalar(select(Revision).filter_by(task=key, source=source))
+    ):
+        questions.append("这份通知已经确认过")
+    return propose(
+        db,
+        user,
+        key,
+        base,
+        source,
+        meta=meta,
+        snapshot=snapshot,
+        diff=diff,
+        questions=questions,
+        warnings=warnings,
+        matches=ranked,
+    )
+
+
+@app.post("/tasks/{key}/restore/{version}")
+def restore(key: str, version: int, db: DB, user: User):
+    task = owned(db, Task, key, user)
+    rev = db.scalar(select(Revision).filter_by(task=key, version=version, owner=user))
+    if not rev or version >= task.version:
+        raise HTTPException(409, "请选择旧版本")
+    snapshot = rev.body["snapshot"]
+    old = task.snapshot
+    diff = [
+        {"field": k, "action": "恢复", "old": old.get(k), "new": snapshot.get(k)}
+        for k in sorted(old.keys() | snapshot.keys())
+        if old.get(k) != snapshot.get(k)
+    ]
+    return propose(
+        db,
+        user,
+        key,
+        task.version,
+        uuid4().hex,
+        meta=task.meta,
+        snapshot=snapshot,
+        diff=diff,
+        questions=[] if diff else ["内容相同"],
+        warnings=[f"将按 V{version} 创建新版本"],
+        matches=[],
+    )
+
+
+@app.post("/proposals/{ref}/reject")
+def reject(ref: str, db: DB, user: User):
+    owned(db, Proposal, ref, user)
+    if (
+        db.execute(
+            update(Proposal).filter_by(id=ref, state="pending").values(state="rejected")
+        ).rowcount
+        != 1
+    ):
+        raise HTTPException(409, "该候选已处理")
+    db.commit()
+    return {"state": "rejected"}
+
+
+@app.post("/proposals/{ref}/confirm")
+def confirm(ref: str, decision: Decision, db: DB, user: User):
+    p = owned(db, Proposal, ref, user)
+    body = p.body
+
+    def replay():
+        r = db.scalar(select(Revision).filter_by(owner=user, request=decision.request))
+        if r:
+            if (
+                r.id != ref
+                or r.version != decision.base + 1
+                or r.body["reason"] != decision.reason
+            ):
+                raise HTTPException(409, "请求编号已用于其他变更")
+            return {
+                "id": r.task,
+                "version": r.version,
+                "meta": body["meta"],
+                "snapshot": r.body["snapshot"],
+            }
+
+    previous = replay()
+    if previous:
+        return previous
+    if (
+        decision.base != p.base
+        or body["questions"]
+        or (body["warnings"] and not decision.reason.strip())
+    ):
+        raise HTTPException(409, "请重新比对、补充材料或填写裁定理由")
+    conflict = HTTPException(409, "版本已变化或该通知已处理，请刷新后重新比对")
+    try:
+        claimed = db.execute(
+            update(Proposal)
+            .filter_by(id=ref, state="pending")
+            .values(state="confirmed")
+        ).rowcount
+        if not claimed:
+            db.rollback()
+            prior = replay()
+            if prior:
+                return prior
+            raise conflict
+        version = p.base + 1
+        snapshot = body["snapshot"]
+        if p.base == 0:
+            db.add(
+                Task(
+                    id=p.task,
+                    owner=user,
+                    version=version,
+                    snapshot=snapshot,
+                    meta=body["meta"],
+                )
+            )
+        elif (
+            db.execute(
+                update(Task)
+                .filter_by(id=p.task, owner=user, version=p.base)
+                .values(version=version, snapshot=snapshot)
+            ).rowcount
+            != 1
+        ):
+            raise conflict
+        db.add(
+            Revision(
+                id=ref,
+                owner=user,
+                task=p.task,
+                version=version,
+                source=p.source,
+                request=decision.request,
+                body={
+                    "snapshot": snapshot,
+                    "diff": body["diff"],
+                    "reason": decision.reason,
+                    "confirmed": datetime.now(UTC).isoformat(),
+                },
+            )
+        )
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        prior = replay()
+        if prior:
+            return prior
+        raise conflict
+    return {
+        "id": p.task,
+        "version": version,
+        "meta": body["meta"],
+        "snapshot": snapshot,
+    }
+
+
+@app.delete("/tasks/{key}")
+def remove(key: str, db: DB, user: User):
+    owned(db, Task, key, user)
+    db.execute(delete(Task).filter_by(id=key, owner=user))
+    for model in (Revision, Proposal):
+        db.execute(delete(model).filter_by(task=key, owner=user))
+    db.commit()
+    return {"deleted": True}
+
+
+@app.post("/plan")
+def plan(data: Plan, user: User):
+    try:
+        return preview(data)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
