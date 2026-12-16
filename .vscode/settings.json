@@ -1,0 +1,7 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe",
+  "python.testing.pytestEnabled": true,
+  "python.testing.pytestArgs": ["backend/tests"],
+  "files.watcherExclude": { "**/.local/**": true, "**/build/**": true },
+  "search.exclude": { "**/.local": true, "**/.venv": true, "**/build": true }
+}
