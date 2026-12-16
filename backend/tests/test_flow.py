@@ -158,6 +158,14 @@ def test_scope_in_text_and_orphan_clauses(api):
     assert p["snapshot"]["报告份数"]["value"] == 12
 
 
+def test_screenshot_notice(api):
+    p = draft(
+        api, kind="截图识别", text="截止改为 2026-12-2317:00。\n另交一份演示文稿。"
+    )
+    assert p["snapshot"]["演示文稿"]["value"] == "必交"
+    assert p["snapshot"]["截止时间"]["value"] == "2026-12-23T17:00+08:00"
+
+
 def test_plan(api):
     def window(day, start, end):
         return {

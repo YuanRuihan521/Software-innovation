@@ -1,12 +1,13 @@
 package cn.keji.app
 
-import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
@@ -15,12 +16,13 @@ fun Detail(d: Desk, task: JSONObject) {
     val m = task.getJSONObject("meta")
     val snapshot = task.getJSONObject("snapshot")
     val version = task.getInt("version")
-    val context = LocalContext.current
     var deleting by remember { mutableStateOf(false) }
-    var exporting by remember { mutableStateOf(false) }
     val canEdit = d.draft == Draft()
-    val sample = m.str("title") == Draft.sample.title && m.str("course") == Draft.sample.course &&
-        version == 1 && snapshot.valueOf("截止时间") == "2026-12-24T18:00+08:00"
+    val sample =
+        m.str("title") == Draft.sample.title &&
+            m.str("course") == Draft.sample.course &&
+            version == 1 &&
+            snapshot.valueOf("截止时间") == "2026-12-24T18:00+08:00"
     Panel {
         Note("${m.str("course")}   /   ${m.str("cohort")} 班   /   ${m.str("term")}")
         Heading("${m.str("title")}    V$version")
@@ -30,13 +32,18 @@ fun Detail(d: Desk, task: JSONObject) {
             d.go(Screen.Import)
         }
         if (sample && canEdit) {
-            OutlinedButton({ d.edit(Draft.update.copy(target = d.selected)); d.go(Screen.Import) }) { Text("载入改期示例") }
+            OutlinedButton({
+                d.edit(Draft.update.copy(target = d.selected))
+                d.go(Screen.Import)
+            }) {
+                Text("载入改期示例")
+            }
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        TextButton({ d.plan = null; d.go(Screen.Plan) }) { Text("预览排期") }
+        TextButton({ d.openPlan() }) { Text("预览排期") }
         TextButton(d::history, enabled = !d.busy) { Text("版本历史") }
-        TextButton({ exporting = true }) { Text("导出核对单") }
+        TextButton(d::openTeam, enabled = !d.busy) { Text("组内核对单") }
     }
     Heading("要求与依据")
     for (field in snapshot.keys()) {
@@ -44,23 +51,27 @@ fun Detail(d: Desk, task: JSONObject) {
         Panel {
             Heading("$field   " + value.str("value").displayTime())
             Proof(value)
+            TextButton({ d.evidence(value) }) { Text("查看原文") }
         }
     }
-    TextButton({ deleting = true }, enabled = !d.busy) { Text("删除任务及历史", color = MaterialTheme.colorScheme.error) }
-    if (deleting) AlertDialog(onDismissRequest = { deleting = false },
-        title = { Text("永久删除这项任务？") },
-        text = { Text("将清除服务器中的任务、关联候选与全部版本，以及本机对应缓存。操作无法撤销。") },
-        dismissButton = { TextButton({ deleting = false }) { Text("取消") } },
-        confirmButton = { TextButton({ deleting = false; d.delete() }) { Text("确认删除") } })
-    if (exporting) AlertDialog(onDismissRequest = { exporting = false },
-        title = { Text("核对分享内容") },
-        text = { Text(shareText(task) + "\n分享后，已发出的副本无法撤回。") },
-        dismissButton = { TextButton({ exporting = false }) { Text("取消") } },
-        confirmButton = { TextButton({
-            exporting = false
-            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, shareText(task))
-            context.startActivity(Intent.createChooser(send, "分享核对单"))
-        }) { Text("选择分享方式") } })
+    TextButton({ deleting = true }, enabled = !d.busy) {
+        Text("删除任务及历史", color = MaterialTheme.colorScheme.error)
+    }
+    if (deleting)
+        AlertDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text("永久删除这项任务？") },
+            text = { Text("将清除服务器中的任务、关联候选与全部版本，以及本机对应缓存。操作无法撤销。") },
+            dismissButton = { TextButton({ deleting = false }) { Text("取消") } },
+            confirmButton = {
+                TextButton({
+                    deleting = false
+                    d.delete()
+                }) {
+                    Text("确认删除")
+                }
+            },
+        )
 }
 
 @Composable
@@ -82,43 +93,71 @@ fun History(d: Desk) {
 fun Planner(d: Desk, task: JSONObject) {
     val limit = task.getJSONObject("snapshot").valueOf("截止时间").displayTime()
     val hasTime = limit.length > 10
-    var time by rememberSaveable { mutableStateOf(limit) }
-    var free by rememberSaveable { mutableStateOf("") }
-    var locked by rememberSaveable { mutableStateOf("") }
-    var jobs by rememberSaveable { mutableStateOf("") }
+    val plan = d.plan
+    if (!d.editingPlan && plan != null) {
+        val available = plan.getInt("available") / 60.0
+        val required = plan.getInt("required") / 60.0
+        val ok = plan.getBoolean("ok")
+        Banner(
+            "可用 $available 小时  /  需求与缓冲 $required 小时\n" +
+                plan.str("message") +
+                if (ok) "" else "。截止时间不变",
+            if (ok) teal else red,
+        )
+        val blocks = plan.getJSONArray("blocks").objects() + plan.getJSONArray("locked").objects()
+        for (block in blocks.sortedBy { it.str("start") }) {
+            val lock = block.optBoolean("locked")
+            val start = block.str("start").displayTime().take(16)
+            val end = block.str("end").displayTime().take(16)
+            val tint = if (lock) muted else teal
+            Row(
+                full.height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(Modifier.width(16.dp).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                    Box(Modifier.fillMaxHeight().width(2.dp).background(Color(0xFFCFDBDC)))
+                    Box(Modifier.padding(top = 12.dp).size(14.dp).background(tint, CircleShape))
+                }
+                Surface(
+                    Modifier.weight(1f),
+                    shape = rounded,
+                    color = if (lock) Color(0xFFE6EAEF) else Color.White,
+                    shadowElevation = 2.dp,
+                ) {
+                    Row(Modifier.height(IntrinsicSize.Min)) {
+                        Box(Modifier.fillMaxHeight().width(5.dp).background(tint))
+                        Column(Modifier.padding(14.dp)) {
+                            Heading(
+                                start.drop(5).replace('-', '.') +
+                                    " – " +
+                                    (if (start.take(10) == end.take(10)) end.takeLast(5) else end)
+                            )
+                            Note(block.str("name") + if (lock) "  ·  不可移动" else "", tint)
+                        }
+                    }
+                }
+            }
+        }
+        Note("截止  ${d.limit}  ·  北京时间。预览不会修改截止时间或分享私人日程。")
+        return
+    }
     Heading("${task.getJSONObject("meta").str("title")}   /   V${task.getInt("version")}")
     if (hasTime) Note("截止   $limit  ·  北京时间")
-    else {
-        Note("通知没有具体时刻，请填写个人计划上限。此选择不会修改通知。")
-        Field("计划上限  年-月-日 时:分", time) { time = it; d.plan = null }
-    }
-    Note("每行一个时段，例如 2026-12-20 19:00 22:00。按半小时排期，另留 30 分钟提交。")
+    else Field("个人排期上限  年-月-日 时:分", d.limit) { d.limit = it }
+    Note("每行填写日期、开始和结束时间。工作按 30 分钟取整，另留 30 分钟提交。")
     if (limit == "2026-12-22 18:00") {
-        OutlinedButton({
-            free = "2026-12-20 19:00 22:00\n2026-12-21 19:00 21:00\n2026-12-22 16:00 18:00"
-            jobs = "核对代码 60\n补齐报告 120\n录制视频 120 核对代码\n组内复核 60 核对代码 补齐报告 录制视频"
-            locked = ""
-            d.plan = null
-        }) { Text("填入示例安排") }
-    }
-    Field("空闲时间", free, lines = 3) { free = it; d.plan = null }
-    Field("锁定时段（选填）", locked, lines = 2) { locked = it; d.plan = null }
-    Note("每行填写工作名、分钟数和前置工作，以空格分隔。例如「录制视频 120 核对代码」。")
-    Field("剩余工作", jobs, lines = 3) { jobs = it; d.plan = null }
-    Action("发送时段与工作，生成预览", !d.busy) {
-        val target = time.trim()
-        if (!hasTime && limit.isNotBlank() && target.substringBefore(" ") > limit) {
-            d.message = "个人计划上限不可晚于截止日期"
-        } else d.schedule(target, free, locked, jobs)
-    }
-    d.plan?.let { plan ->
-        Panel {
-            Heading(plan.str("message"))
-            plan.getJSONArray("blocks").objects().forEach {
-                val start = it.str("start").displayTime().take(16)
-                val end = it.str("end").displayTime().take(16)
-                Note("${it.str("name")}    $start – ${if (start.take(10) == end.take(10)) end.takeLast(5) else end}")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (conflict in listOf(false, true)) OutlinedButton({
+                d.free = "2026-12-20 19:00 22:00\n2026-12-21 19:00 21:00\n2026-12-22 16:00 18:00"
+                d.jobs = "核对源码 60\n补齐两份报告 120\n录制视频 120 核对源码\n组内复核 60 核对源码 补齐两份报告 录制视频"
+                d.locked = if (conflict) "2026-12-21 20:00 21:00" else ""
+            }) {
+                Text(if (conflict) "填入冲突示例" else "填入示例安排")
             }
         }
     }
+    Field("空闲时段  2026-12-20 19:00 22:00", d.free, lines = 3) { d.free = it }
+    Field("锁定时段（选填）", d.locked, lines = 2) { d.locked = it }
+    Note("工作名、分钟数、前置工作之间用空格隔开。例如「录制视频 120 核对源码」。")
+    Field("剩余工作", d.jobs, lines = 4) { d.jobs = it }
 }
