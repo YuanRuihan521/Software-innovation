@@ -139,7 +139,7 @@ def view(t):
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "service": "keji"}
 
 
 @app.get("/tasks")
@@ -186,6 +186,8 @@ def analyze(notice: Notice, db: DB, user: User):
     else:
         key, base, old = digest("new" + source)[:32], 0, {}
     snapshot, diff, warnings = compare(old, changes)
+    if "报告打包" in snapshot and "报告" not in snapshot:
+        questions.append("请先关联原报告任务或补充报告要求")
     if not diff:
         questions.append("没有新的可确认条款，请核对原文或手动补充")
     if (

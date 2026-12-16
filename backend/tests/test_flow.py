@@ -137,6 +137,13 @@ def test_reject(api):
     assert api.get("/tasks").json() == []
 
 
+def test_scope_in_text_and_orphan_clauses(api):
+    assert confirm(api, draft(api, text="仅限02班提交报告。")).status_code == 409
+    assert confirm(api, draft(api, text="两份报告可以合并。")).status_code == 409
+    p = draft(api, text="01班提交12份报告。")
+    assert p["snapshot"]["报告份数"]["value"] == 12
+
+
 def test_plan(api):
     def window(day, start, end):
         return {

@@ -38,6 +38,11 @@ def deadline(match, published):
 def extract(source, source_id):
     changes = {}
     questions = []
+    # Explicit class numbers in the notice must agree with the selected class.
+    cohorts = re.findall(r"(?<!\d)(\d{1,3})\s*班", source.text)
+    selected = re.fullmatch(r"(\d{1,3})\s*班?", source.cohort)
+    if cohorts and (not selected or any(int(n) != int(selected[1]) for n in cohorts)):
+        questions.append("原文班级与所选班级不一致，请核对适用范围")
     for line in re.finditer(r"[^。！？；\n]+[。！？；]?", source.text):
         quote = line.group().strip()
         if not quote:
@@ -102,13 +107,16 @@ def extract(source, source_id):
                 "不可|不得|不允许", clause
             ):
                 add("报告打包", "可合并文件，保留各份内容", "放宽")
-            count = re.search(r"([一两二三四五\d])份报告", clause)
+            count = re.search(r"([一两二三四五]|\d+)份报告", clause)
             if (
                 count
                 and changes.get("报告", {}).get("value") == "必交"
                 and "合并" not in clause
             ):
                 n = count[1]
+                if n.isdigit() and (len(n) > 3 or int(n) == 0):
+                    questions.append("请核对报告份数")
+                    continue
                 add(
                     "报告份数",
                     int(n)
@@ -117,6 +125,9 @@ def extract(source, source_id):
                 )
         minimum = re.search(r"(?:至少|不少于|不低于|≥)\s*(\d+)\s*(分钟|秒)", quote)
         if minimum and "视频" in quote:
+            if len(minimum[1]) > 6:
+                questions.append("请核对视频时长")
+                continue
             add(
                 "视频时长下限",
                 f"≥ {int(minimum[1]) * (60 if minimum[2] == '分钟' else 1)} 秒",
