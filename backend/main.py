@@ -8,62 +8,15 @@ from uuid import uuid4
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import (
-    JSON,
-    Integer,
-    String,
-    UniqueConstraint,
-    create_engine,
-    delete,
-    select,
-    update,
-)
+from sqlalchemy import create_engine, delete, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import DeclarativeBase, Session, mapped_column
+from sqlalchemy.orm import Session
 
+from . import team
+from .model import supplement
 from .planner import Plan, preview
 from .rules import compare, extract, rank
-
-
-class Base(DeclarativeBase):
-    pass
-
-
-class Task(Base):
-    __tablename__ = "tasks"
-    id = mapped_column(String(32), primary_key=True)
-    owner = mapped_column(String(64), index=True, nullable=False)
-    meta = mapped_column(JSON, nullable=False)
-    version = mapped_column(Integer, nullable=False)
-    snapshot = mapped_column(JSON, nullable=False)
-
-
-class Proposal(Base):
-    __tablename__ = "proposals"
-    id = mapped_column(String(32), primary_key=True)
-    owner = mapped_column(String(64), index=True, nullable=False)
-    task = mapped_column(String(32), index=True, nullable=False)
-    base = mapped_column(Integer, nullable=False)
-    source = mapped_column(String(64), nullable=False)
-    body = mapped_column(JSON, nullable=False)
-    state = mapped_column(String(16), default="pending")
-
-
-class Revision(Base):
-    __tablename__ = "revisions"
-    __table_args__ = (
-        UniqueConstraint("task", "version"),
-        UniqueConstraint("owner", "request"),
-        UniqueConstraint("owner", "source", "task"),
-    )
-    id = mapped_column(String(32), primary_key=True)
-    owner = mapped_column(String(64), nullable=False)
-    request = mapped_column(String(64), nullable=False)
-    task = mapped_column(String(32), nullable=False)
-    version = mapped_column(Integer, nullable=False)
-    source = mapped_column(String(64), nullable=False)
-    body = mapped_column(JSON, nullable=False)
-
+from .storage import Base, Proposal, Revision, Task
 
 Label = Annotated[str, Field(min_length=1, max_length=80)]
 
@@ -93,6 +46,7 @@ class Decision(BaseModel):
     base: int = Field(ge=0)
     request: str = Field(min_length=8, max_length=64)
     reason: str = Field(default="", max_length=300)
+    accepted: list[str] | None = Field(default=None, max_length=32)
 
 
 def digest(text):
@@ -123,7 +77,7 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="课迹", version="0.1", lifespan=lifespan)
+app = FastAPI(title="课迹", version="0.2", lifespan=lifespan)
 
 
 def owned(db, model, key, user):
@@ -139,7 +93,7 @@ def view(t):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "keji"}
+    return {"status": "ok", "service": "keji", "version": "0.2"}
 
 
 @app.get("/tasks")
@@ -171,7 +125,7 @@ def propose(db, user, key, base, source, **body):
 
 
 @app.post("/compare")
-def analyze(notice: Notice, db: DB, user: User):
+def analyze(notice: Notice, db: DB, user: User, use_model: bool = False):
     meta = notice.model_dump(
         include={"course", "cohort", "term", "title", "lab", "group"}
     )
@@ -185,6 +139,7 @@ def analyze(notice: Notice, db: DB, user: User):
         key, base, old, meta = task.id, task.version, task.snapshot, task.meta
     else:
         key, base, old = digest("new" + source)[:32], 0, {}
+    model_status = supplement(notice, source, changes) if use_model else ""
     snapshot, diff, warnings = compare(old, changes)
     if "报告打包" in snapshot and "报告" not in snapshot:
         questions.append("请先关联原报告任务或补充报告要求")
@@ -208,6 +163,7 @@ def analyze(notice: Notice, db: DB, user: User):
         questions=questions,
         warnings=warnings,
         matches=ranked,
+        model_status=model_status,
     )
 
 
@@ -257,6 +213,7 @@ def reject(ref: str, db: DB, user: User):
 def confirm(ref: str, decision: Decision, db: DB, user: User):
     p = owned(db, Proposal, ref, user)
     body = p.body
+    accepted = sorted(set(decision.accepted)) if decision.accepted is not None else None
 
     def replay():
         r = db.scalar(select(Revision).filter_by(owner=user, request=decision.request))
@@ -265,6 +222,7 @@ def confirm(ref: str, decision: Decision, db: DB, user: User):
                 r.id != ref
                 or r.version != decision.base + 1
                 or r.body["reason"] != decision.reason
+                or r.body.get("accepted") != accepted
             ):
                 raise HTTPException(409, "请求编号已用于其他变更")
             return {
@@ -297,7 +255,33 @@ def confirm(ref: str, decision: Decision, db: DB, user: User):
                 return prior
             raise conflict
         version = p.base + 1
-        snapshot = body["snapshot"]
+        snapshot = body["snapshot"].copy()
+        diff = body["diff"]
+        if accepted is not None:
+            fields = {item["field"] for item in diff}
+            if (
+                not accepted
+                or not set(accepted) <= fields
+                or (
+                    any(x["action"] == "恢复" for x in diff) and set(accepted) != fields
+                )
+            ):
+                raise HTTPException(422, "请选择有效变更，恢复时需保留完整快照")
+            for item in diff:
+                field = item["field"]
+                if field not in accepted:
+                    if item["old"]:
+                        snapshot[field] = item["old"]
+                    else:
+                        snapshot.pop(field, None)
+            diff = [x for x in diff if x["field"] in accepted]
+        for child, parent in [
+            ("视频时长下限", "视频"),
+            ("报告打包", "报告"),
+            ("报告份数", "报告"),
+        ]:
+            if child in snapshot and parent not in snapshot:
+                raise HTTPException(422, f"{child} 需要与{parent}一同核对")
         if p.base == 0:
             db.add(
                 Task(
@@ -327,7 +311,8 @@ def confirm(ref: str, decision: Decision, db: DB, user: User):
                 request=decision.request,
                 body={
                     "snapshot": snapshot,
-                    "diff": body["diff"],
+                    "diff": diff,
+                    "accepted": accepted,
                     "reason": decision.reason,
                     "confirmed": datetime.now(UTC).isoformat(),
                 },
@@ -354,8 +339,26 @@ def remove(key: str, db: DB, user: User):
     db.execute(delete(Task).filter_by(id=key, owner=user))
     for model in (Revision, Proposal):
         db.execute(delete(model).filter_by(task=key, owner=user))
+    for model in (team.Receipt, team.Sheet):
+        db.execute(delete(model).filter_by(task=key))
     db.commit()
     return {"deleted": True}
+
+
+@app.post("/tasks/{key}/sheet/{version}")
+def export_sheet(key: str, version: int, db: DB, user: User):
+    task = owned(db, Task, key, user)
+    return team.render(db, team.create_sheet(db, task, version), user)
+
+
+@app.post("/team/import")
+def import_sheet(data: team.Invite, db: DB, user: User):
+    return team.render(db, team.resolve(db, data), user)
+
+
+@app.post("/team/receipt")
+def receipt(data: team.Reply, db: DB, user: User):
+    return team.register(db, data, user)
 
 
 @app.post("/plan")

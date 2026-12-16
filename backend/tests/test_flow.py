@@ -1,9 +1,13 @@
+import json
+import os
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
+from sqlalchemy.schema import CreateSchema, DropSchema
 
 from backend import main
 
@@ -23,12 +27,22 @@ UPDATE = {
 
 @pytest.fixture
 def api(tmp_path, monkeypatch):
-    engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}")
+    url = os.getenv("KEJI_TEST_POSTGRES")
+    if url:
+        schema = "keji_test_" + uuid4().hex
+        engine = create_engine(url, connect_args={"options": f"-csearch_path={schema}"})
+        with engine.begin() as connection:
+            connection.execute(CreateSchema(schema))
+    else:
+        engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}")
     monkeypatch.setattr(main, "engine", engine)
     with TestClient(
         main.app, headers={"Authorization": "Bearer " + "a" * 32}
     ) as client:
         yield client
+    if url:
+        with engine.begin() as connection:
+            connection.execute(DropSchema(schema, cascade=True))
     engine.dispose()
 
 
@@ -168,3 +182,92 @@ def test_plan(api):
     assert not fail["ok"] and fail["missing"] == 30
     data["jobs"][0]["after"] = ["视频"]
     assert "循环" in api.post("/plan", json=data).json()["detail"]
+    assert (fail["available"], fail["required"]) == (360, 390)
+    assert fail["locked"][0]["locked"]
+
+
+def test_per_change_review(api):
+    key = confirm(api, draft(api)).json()["id"]
+    p = draft(api, task=key, **UPDATE)
+    for invalid in ([], ["伪造字段"], ["视频时长下限"]):
+        assert confirm(api, p, accepted=invalid).status_code == 422
+    result = confirm(api, p, accepted=["截止时间"], request="select-one").json()
+    assert result["snapshot"]["截止时间"]["value"].startswith("2026-12-22")
+    assert "视频" not in result["snapshot"] and "报告打包" not in result["snapshot"]
+    assert confirm(api, p, accepted=["视频"], request="select-one").status_code == 409
+    assert len(api.get(f"/tasks/{key}/history").json()[0]["diff"]) == 1
+
+
+def test_team(api):
+    member = {"Authorization": "Bearer " + "b" * 32}
+    other = {"Authorization": "Bearer " + "c" * 32}
+    key = confirm(api, draft(api)).json()["id"]
+    path = f"/tasks/{key}/sheet/"
+    sheet = api.post(path + "1").json()
+    assert "proof" not in str(sheet) and "meta" not in sheet and "snapshot" not in sheet
+    assert api.post(path + "1", headers=member).status_code == 404
+    invite = {k: sheet[k] for k in ("version", "fingerprint", "code")}
+    assert (
+        api.post("/team/import", json=invite, headers=member).json()["roles"]
+        == sheet["roles"]
+    )
+    assert (
+        api.post("/team/import", json=invite | {"fingerprint": "0" * 16}).status_code
+        == 409
+    )
+    data = invite | {"role": "报告整理人", "status": "有疑问", "feedback": "需复核"}
+    saved = api.post("/team/receipt", json=data, headers=member).json()
+    assert saved["receipts"]["报告整理人"]["mine"]
+    assert api.post("/team/receipt", json=data, headers=member).status_code == 200
+    assert api.post("/team/receipt", json=data, headers=other).status_code == 409
+    assert "需复核" not in api.post("/team/import", json=invite, headers=other).text
+    assert api.post(path + "1").json()["receipts"]["报告整理人"]["feedback"] == "需复核"
+    confirm(api, draft(api, task=key, **UPDATE))
+    assert api.post("/team/receipt", json=data, headers=member).status_code == 409
+    assert api.post("/team/import", json=invite, headers=member).status_code == 409
+    assert api.post(path + "2").json()["receipts"] == {}
+    api.delete(f"/tasks/{key}")
+    assert api.post("/team/import", json=invite, headers=member).status_code == 404
+
+
+@pytest.mark.parametrize("mode", ["good", "timeout", "bad"])
+def test_model(api, monkeypatch, mode):
+    for k, v in {
+        "URL": "https://example.invalid/chat/completions",
+        "NAME": "test",
+        "KEY": "mock",
+    }.items():
+        monkeypatch.setenv("KEJI_MODEL_" + k, v)
+    calls = []
+
+    def fake(url, **kwargs):
+        calls.append(kwargs["json"]["messages"][1]["content"])
+        if mode == "timeout":
+            raise httpx.TimeoutException("timeout")
+        content = json.dumps(
+            {
+                "items": [
+                    {"field": "视频", "value": "必交", "quote": "附上视频。"},
+                    {"field": "报告", "value": "可选", "quote": "捏造报告。"},
+                ]
+            }
+        )
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={
+                "choices": [
+                    {"message": {"content": content if mode == "good" else "oops"}}
+                ]
+            },
+        )
+
+    monkeypatch.setattr(httpx, "post", fake)
+    text = "附上视频。截止 2026-12-22。"
+    assert "视频" not in draft(api, text=text)["snapshot"]
+    assert not calls
+    r = api.post("/compare?use_model=true", json=BASE | {"text": text}).json()
+    assert calls == [text]
+    assert ("视频" in r["snapshot"]) == (mode == "good")
+    assert "报告" not in r["snapshot"] and "截止时间" in r["snapshot"]
+    assert api.get("/tasks").json() == []

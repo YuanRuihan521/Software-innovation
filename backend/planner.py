@@ -63,6 +63,14 @@ def preview(plan: Plan):
                 slots.add(t)
             t += HALF
     missing = max(0, sum(sizes.values()) - len(slots)) * 30
+    summary = {
+        "available": len(slots) * 30,
+        "required": sum(sizes.values()) * 30,
+        "locked": [
+            {"start": w.start, "end": w.end, "name": "锁定时段", "locked": True}
+            for w in plan.locked
+        ],
+    }
     blocks = []
     finish = {}
     while len(finish) < len(sizes):
@@ -82,12 +90,15 @@ def preview(plan: Plan):
                 break
         else:
             return {
+                **summary,
                 "ok": False,
                 "missing": missing,
                 "blocks": blocks,
-                "message": f"当前策略未排出「{key}」，需要连续 {sizes[key] * 30} 分钟，至少缺 {missing} 分钟",
+                "message": f"当前策略未排出「{key}」，需要连续 {sizes[key] * 30} 分钟"
+                + (f"，至少缺 {missing} 分钟" if missing else "，请调整连续时段"),
             }
     return {
+        **summary,
         "ok": True,
         "missing": 0,
         "blocks": sorted(blocks, key=lambda b: b["start"]),
