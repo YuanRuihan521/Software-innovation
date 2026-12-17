@@ -144,6 +144,34 @@ def test_dates_and_conflict(api):
     assert draft(api, text="截止 2026-02-30")["questions"]
 
 
+def test_conflicting_deadlines_require_clarification(api):
+    initial = draft(
+        api,
+        course="计算机音乐",
+        cohort="07",
+        title="配器练习",
+        text="交配器工程及导出的音频，截止2026年12月24日21:00。",
+    )
+    key = confirm(api, initial).json()["id"]
+
+    conflicted = draft(
+        api,
+        task=key,
+        course="计算机音乐",
+        cohort="07",
+        title="配器练习",
+        text="截止改到2026年12月22日20:00。最终收件时间为2026年12月23日20:00。",
+        published="2026-12-16T10:00+08:00",
+    )
+
+    assert conflicted["questions"]
+    assert any("截止时间" in question for question in conflicted["questions"])
+    assert "截止时间" not in {item["field"] for item in conflicted["diff"]}
+    assert conflicted["snapshot"]["截止时间"]["value"] == "2026-12-24T21:00+08:00"
+    assert confirm(api, conflicted).status_code == 409
+    assert api.get("/tasks").json()[0]["version"] == 1
+
+
 def test_reject(api):
     p = draft(api)
     assert api.post(f"/proposals/{p['proposal']}/reject").status_code == 200

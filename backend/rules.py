@@ -38,6 +38,7 @@ def deadline(match, published):
 def extract(source, source_id):
     changes = {}
     questions = []
+    ambiguous_fields = set()
     # Explicit class numbers in the notice must agree with the selected class.
     cohorts = re.findall(r"(?<!\d)(\d{1,3})\s*班", source.text)
     selected = re.fullmatch(r"(\d{1,3})\s*班?", source.cohort)
@@ -65,12 +66,19 @@ def extract(source, source_id):
                 "action": action,
                 "proof": proof,
             }
+            if field in ambiguous_fields:
+                return
             previous = changes.get(field)
             if previous and previous["value"] != value:
-                questions.append(f"{field} 有多个说法，请拆分或补充说明")
+                # Do not let whichever clause happens to appear last become the
+                # candidate. Keep the field unchanged until the user clarifies.
+                changes.pop(field, None)
+                ambiguous_fields.add(field)
+                questions.append(f"{field} 有多个不同说法，请确认后再更新")
+                return
             changes[field] = candidate
 
-        if re.search("截止|提交时间|交付时间|延期|改到|改为|前提交|前交", quote):
+        if re.search("截止|提交时间|交付时间|收件时间|最终收件|延期|改到|改为|前提交|前交", quote):
             dates = list(DATE.finditer(quote))
             if len(dates) == 1 and not re.search(
                 "下午|晚上|中午|凌晨|半|美东|UTC|待定|暂缓", quote
