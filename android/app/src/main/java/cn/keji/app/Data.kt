@@ -454,7 +454,12 @@ class Desk(app: Application) : AndroidViewModel(app) {
     }
 
     fun schedule(deadline: String, free: String, locked: String, work: String) = runWork {
-        plan = JSONObject(api.call("plan", planInput(deadline, free, locked, work)))
+        val input = planInput(deadline, free, locked, work)
+        plan = JSONObject(api.call("plan", input))
+        api.call(
+            "tasks/$selected/plans",
+            JSONObject().put("version", current!!.getInt("version")).put("plan", input),
+        )
         editingPlan = false
     }
 }

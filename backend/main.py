@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.encoders import jsonable_encoder
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import create_engine, delete, select, update
@@ -16,7 +17,7 @@ from . import team
 from .model import supplement
 from .planner import Plan, preview
 from .rules import compare, extract, rank
-from .storage import Base, Proposal, Revision, Task
+from .storage import Base, Clause, Proposal, Revision, SavedPlan, Source, Task
 
 Label = Annotated[str, Field(min_length=1, max_length=80)]
 
@@ -47,6 +48,11 @@ class Decision(BaseModel):
     request: str = Field(min_length=8, max_length=64)
     reason: str = Field(default="", max_length=300)
     accepted: list[str] | None = Field(default=None, max_length=32)
+
+
+class PlanSave(BaseModel):
+    version: int = Field(gt=0)
+    plan: Plan
 
 
 def digest(text):
@@ -321,6 +327,46 @@ def confirm(ref: str, decision: Decision, db: DB, user: User):
                 },
             )
         )
+        source_rows = []
+        for item in diff:
+            new_item = item.get("new")
+            if not new_item:
+                continue
+            proof = new_item["proof"]
+            source_row = db.scalar(
+                select(Source).filter_by(
+                    owner=user,
+                    task=p.task,
+                    fingerprint=proof["source"],
+                )
+            )
+            if source_row is None:
+                source_row = Source(
+                    id=uuid4().hex,
+                    owner=user,
+                    task=p.task,
+                    version=version,
+                    fingerprint=proof["source"],
+                    kind=proof["kind"],
+                    page=proof.get("page"),
+                    published=proof.get("published"),
+                )
+                db.add(source_row)
+            source_rows.append((item, new_item, source_row))
+        for item, new_item, source_row in source_rows:
+            db.add(
+                Clause(
+                    id=uuid4().hex,
+                    owner=user,
+                    task=p.task,
+                    version=version,
+                    source=source_row.id,
+                    field=item["field"],
+                    action=item["action"],
+                    value=new_item.get("value"),
+                    proof=new_item["proof"],
+                )
+            )
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -340,7 +386,7 @@ def confirm(ref: str, decision: Decision, db: DB, user: User):
 def remove(key: str, db: DB, user: User):
     owned(db, Task, key, user)
     db.execute(delete(Task).filter_by(id=key, owner=user))
-    for model in (Revision, Proposal):
+    for model in (Revision, Proposal, Clause, Source, SavedPlan):
         db.execute(delete(model).filter_by(task=key, owner=user))
     for model in (team.Receipt, team.Sheet):
         db.execute(delete(model).filter_by(task=key))
@@ -370,3 +416,32 @@ def plan(data: Plan, user: User):
         return preview(data)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/tasks/{key}/plans")
+def save_plan(key: str, data: PlanSave, db: DB, user: User):
+    task = owned(db, Task, key, user)
+    if task.version != data.version:
+        raise HTTPException(409, "Task version changed")
+    result = jsonable_encoder(preview(data.plan))
+    item = SavedPlan(
+        id=uuid4().hex,
+        owner=user,
+        task=key,
+        version=data.version,
+        body={"input": data.plan.model_dump(mode="json"), "preview": result},
+    )
+    db.add(item)
+    db.commit()
+    return {"id": item.id, "version": item.version, **item.body}
+
+
+@app.get("/tasks/{key}/plans")
+def plans(key: str, db: DB, user: User):
+    owned(db, Task, key, user)
+    return [
+        {"id": item.id, "version": item.version, **item.body}
+        for item in db.scalars(
+            select(SavedPlan).filter_by(task=key, owner=user).order_by(SavedPlan.id)
+        )
+    ]

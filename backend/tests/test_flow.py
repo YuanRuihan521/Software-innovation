@@ -6,10 +6,12 @@ from uuid import uuid4
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from backend import main
+from backend.storage import Clause, SavedPlan, Source
 
 BASE = {
     "course": "软件工程",
@@ -232,6 +234,38 @@ def test_plan(api):
     assert (fail["available"], fail["required"]) == (360, 390)
     assert fail["locked"][0]["locked"]
     assert fail["locked"][0]["start"].startswith("2026-12-21T20:00")
+
+
+def test_core_records_are_private_versioned_and_deleted(api):
+    key = confirm(api, draft(api)).json()["id"]
+    with Session(main.engine) as db:
+        assert db.scalar(select(func.count()).select_from(Source)) == 1
+        assert db.scalar(select(func.count()).select_from(Clause)) >= 2
+
+    payload = {
+        "version": 1,
+        "plan": {
+            "deadline": "2026-12-22T18:00+08:00",
+            "free": [
+                {
+                    "start": "2026-12-21T19:00+08:00",
+                    "end": "2026-12-21T22:00+08:00",
+                }
+            ],
+            "jobs": [{"name": "finish", "minutes": 60}],
+        },
+    }
+    saved = api.post(f"/tasks/{key}/plans", json=payload)
+    assert saved.status_code == 200 and saved.json()["preview"]["ok"]
+    assert len(api.get(f"/tasks/{key}/plans").json()) == 1
+    assert api.post(f"/tasks/{key}/plans", json=payload | {"version": 2}).status_code == 409
+    other = {"Authorization": "Bearer " + "b" * 32}
+    assert api.get(f"/tasks/{key}/plans", headers=other).status_code == 404
+
+    assert api.delete(f"/tasks/{key}").status_code == 200
+    with Session(main.engine) as db:
+        for model in (Source, Clause, SavedPlan):
+            assert db.scalar(select(func.count()).select_from(model)) == 0
 
 
 def test_matching_requires_clear_winner(api):
