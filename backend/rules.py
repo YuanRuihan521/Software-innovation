@@ -44,6 +44,8 @@ def extract(source, source_id):
     selected = re.fullmatch(r"(\d{1,3})\s*班?", source.cohort)
     if cohorts and (not selected or any(int(n) != int(selected[1]) for n in cohorts)):
         questions.append("原文班级与所选班级不一致，请核对适用范围")
+    if re.search(r"仅限|仅对|尚未通过|未通过的同学|未完成的同学|未提交的同学", source.text):
+        questions.append("通知包含条件性适用范围，请确认该条件是否适用于你")
     for line in re.finditer(r"[^。！？；\n]+[。！？；]?", source.text):
         quote = line.group().strip()
         if not quote:

@@ -172,6 +172,17 @@ def test_conflicting_deadlines_require_clarification(api):
     assert api.get("/tasks").json()[0]["version"] == 1
 
 
+
+def test_conditional_notice_scope_requires_confirmation(api):
+    proposal = draft(
+        api,
+        text="尚未通过的同学请于2026-12-24 18:00前提交报告。",
+    )
+    assert any("条件性适用范围" in question for question in proposal["questions"])
+    assert confirm(api, proposal).status_code == 409
+    assert api.get("/tasks").json() == []
+
+
 def test_reject(api):
     p = draft(api)
     assert api.post(f"/proposals/{p['proposal']}/reject").status_code == 200
