@@ -11,13 +11,35 @@ from sqlalchemy import JSON, Index, Integer, String, UniqueConstraint, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import mapped_column
 
+from .clauses import ITEMS, PARENTS
 from .storage import Base, Task
 
 ROLES = {
-    "报告整理人": ("报告", "报告份数", "报告打包"),
-    "代码维护人": ("源代码", "数据集"),
-    "演示负责人": ("视频", "视频时长下限", "演示文稿"),
+    "代码维护人": (
+        "源代码",
+        "数据集",
+        "README",
+        "代码仓",
+        "代码库链接",
+        "代码分析",
+        "运行程序",
+    ),
+    "演示负责人": ("视频", "演示文稿", "音频", "配器工程", "成片", "RAW原片"),
 }
+
+
+# Only export known public labels and normalized constraints. Never include free-form
+# model names, filenames, evidence or the original notice in a shared sheet.
+ROLES["报告整理人"] = tuple(sorted(ITEMS.keys() - set().union(*ROLES.values()))) + (
+    "文件组合",
+    "幅面",
+    "提交格式",
+    "提交形式",
+    "反思字数下限",
+    "反思字数上限",
+    "文字字数下限",
+    "文字字数上限",
+)
 
 
 class Sheet(Base):
@@ -66,7 +88,8 @@ def create_sheet(db, task, version):
     values = {k: v["value"] for k, v in task.snapshot.items()}
     roles = {}
     for name, fields in ROLES.items():
-        entries = [f"{k} {values[k]}" for k in fields if k in values]
+        children = [k for k, parent in PARENTS.items() if parent in fields]
+        entries = [f"{k} {values[k]}" for k in (*fields, *children) if k in values]
         if entries:
             roles[name] = " · ".join(entries)
     if not roles:

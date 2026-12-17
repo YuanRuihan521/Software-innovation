@@ -1,0 +1,73 @@
+"""Normalize only supported, unambiguous Beijing deadlines from the source."""
+
+import re
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+CN = ZoneInfo("Asia/Shanghai")
+DATE = re.compile(
+    r"(?:(\d{4})[-年/.](\d{1,2})[-月/.](\d{1,2})日?|下周([一二三四五六日天]))"
+    r"(?:\s*(中午)?\s*(\d{1,2})(?:[:：](\d{2})|[时点](?:(\d{1,2})分?)?))?"
+)
+DEADLINE = re.compile(
+    r"截止|截稿|提交时间|交付时间|收件时间|最终收件|延期|顺延到|改到|改为|改成|调整到|延至|补交到|"
+    r"系统关闭|关闭入口|系统于.+关闭|下周[一二三四五六日天].{0,6}交|前(?:每人|各组|全部|打包)?(?:提?交|递交|上传|传|完成)|"
+    r"(?:时|点|\d)\s*(?:收齐|收[。；！]?$|打包交|提交)"
+)
+# Additional cues require an independently suggested date from the model.
+MODEL_CUE = re.compile(r"最迟|最晚|收取|收稿|停止接收|封箱|关停|锁定提交入口")
+
+
+def deadline(match, published):
+    year, month, day, weekday, noon, hour, minute, extra = match.groups()
+    if weekday:
+        if published is None:
+            raise ValueError("相对日期缺少发布时间")
+        anchor = published.astimezone(CN).date()
+        date = anchor + timedelta(
+            days=7 - anchor.weekday() + min("一二三四五六日天".index(weekday), 6)
+        )
+    else:
+        date = datetime(int(year), int(month), int(day)).date()
+    if hour is None:
+        return date.isoformat()
+    h, m = int(hour), int(minute or extra or 0)
+    if noon and h != 12:
+        raise ValueError("中午时刻不明确")
+    if h == 24 and m == 0:
+        date += timedelta(days=1)
+        h = 0
+    return datetime(date.year, date.month, date.day, h, m, tzinfo=CN).isoformat(
+        timespec="minutes"
+    )
+
+
+def read_deadline(quote, published, *, model=False):
+    if not DEADLINE.search(quote) and not (model and MODEL_CUE.search(quote)):
+        return None
+    if re.search("开会|会议|答辩|上课|讲座", quote) and not re.search(
+        "截止|收件|收齐|提交|截稿|前交", quote
+    ):
+        return None
+    dates = list(DATE.finditer(quote))
+    if not dates and not re.search(
+        r"截止|延期|提交时间|收件时间|截稿|工作日|下周|\d+月\d+日", quote
+    ):
+        return None
+    if len(dates) != 1 or re.search(
+        r"下午|晚上|上午|凌晨|半|美东|UTC|GMT|待定|另定|暂缓|上课时|工作日|取消截止|截止.{0,6}取消|不再截止|作废|不再收取|尚未确定|[？?]",
+        quote,
+        re.IGNORECASE,
+    ):
+        raise ValueError("请补充唯一的完整截止时间，时间请用北京时间 24 小时制")
+    match = dates[0]
+    rest = quote[match.end() :]
+    # Never silently discard a second clock, a malformed suffix or an unknown zone.
+    if re.match(r"\s*(?:[\d:：+\-]|中午|T\d|Z\b)", rest) or re.search(
+        r"\d{1,2}(?:[:：]\d|[点时]|月\d+日)", quote[: match.start()] + rest
+    ):
+        raise ValueError("请核对截止时间，存在多种说法或不完整的时刻")
+    try:
+        return deadline(match, published)
+    except (ValueError, OverflowError) as exc:
+        raise ValueError("请核对日期、时间和通知发布时间") from exc

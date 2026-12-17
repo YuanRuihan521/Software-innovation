@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from . import team
 from .model import supplement
 from .planner import Plan, preview
-from .rules import compare, extract, rank
+from .rules import compare, extract, rank, validate_snapshot
 from .storage import Base, Clause, Proposal, Revision, SavedPlan, Source, Task
 
 Label = Annotated[str, Field(min_length=1, max_length=80)]
@@ -148,10 +148,9 @@ def analyze(notice: Notice, db: DB, user: User, use_model: bool = False):
     if use_model and questions:
         model_status = "规则检测到待澄清内容，暂不调用外部模型"
     else:
-        model_status = supplement(notice, source, changes) if use_model else ""
+        model_status = supplement(notice, source, changes, questions) if use_model else ""
     snapshot, diff, warnings = compare(old, changes)
-    if "报告打包" in snapshot and "报告" not in snapshot:
-        questions.append("请先关联原报告任务或补充报告要求")
+    questions.extend(validate_snapshot(snapshot))
     if not diff:
         questions.append("没有新的可确认条款，请核对原文或手动补充")
     if (
@@ -250,6 +249,10 @@ def confirm(ref: str, decision: Decision, db: DB, user: User):
         or (body["warnings"] and not decision.reason.strip())
     ):
         raise HTTPException(409, "请重新比对、补充材料或填写裁定理由")
+    if accepted is None and any(
+        x["action"] != "恢复" and "model" in x["new"]["proof"] for x in body["diff"]
+    ):
+        raise HTTPException(422, "含模型建议，请通过 accepted 明确选择要接受的变更")
     conflict = HTTPException(409, "版本已变化或该通知已处理，请刷新后重新比对")
     try:
         claimed = db.execute(
@@ -284,13 +287,8 @@ def confirm(ref: str, decision: Decision, db: DB, user: User):
                     else:
                         snapshot.pop(field, None)
             diff = [x for x in diff if x["field"] in accepted]
-        for child, parent in [
-            ("视频时长下限", "视频"),
-            ("报告打包", "报告"),
-            ("报告份数", "报告"),
-        ]:
-            if child in snapshot and parent not in snapshot:
-                raise HTTPException(422, f"{child} 需要与{parent}一同核对")
+        if issue := next(validate_snapshot(snapshot), None):
+            raise HTTPException(422, issue)
         if p.base == 0:
             db.add(
                 Task(

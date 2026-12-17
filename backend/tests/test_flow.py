@@ -174,7 +174,6 @@ def test_conflicting_deadlines_require_clarification(api):
     assert api.get("/tasks").json()[0]["version"] == 1
 
 
-
 def test_conditional_notice_scope_requires_confirmation(api):
     proposal = draft(
         api,
@@ -258,7 +257,10 @@ def test_core_records_are_private_versioned_and_deleted(api):
     saved = api.post(f"/tasks/{key}/plans", json=payload)
     assert saved.status_code == 200 and saved.json()["preview"]["ok"]
     assert len(api.get(f"/tasks/{key}/plans").json()) == 1
-    assert api.post(f"/tasks/{key}/plans", json=payload | {"version": 2}).status_code == 409
+    assert (
+        api.post(f"/tasks/{key}/plans", json=payload | {"version": 2}).status_code
+        == 409
+    )
     other = {"Authorization": "Bearer " + "b" * 32}
     assert api.get(f"/tasks/{key}/plans", headers=other).status_code == 404
 
@@ -389,3 +391,251 @@ def test_model(api, monkeypatch, mode):
     assert ("视频" in r["snapshot"]) == (mode == "good")
     assert "报告" not in r["snapshot"] and "截止时间" in r["snapshot"]
     assert api.get("/tasks").json() == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("系统于2027年12月31日24:00关闭。", "2028-01-01T00:00+08:00"),
+        ("改成2028年2月29日中午12点截稿。", "2028-02-29T12:00+08:00"),
+        ("2027年2月28日17:05前打包交。", "2027-02-28T17:05+08:00"),
+        ("2027-01-06 08:00收齐。", "2027-01-06T08:00+08:00"),
+        ("2027年1月6日8点收。", "2027-01-06T08:00+08:00"),
+    ],
+)
+def test_extended_deadlines(api, text, expected):
+    p = draft(api, text=text)
+    assert not p["questions"]
+    assert p["snapshot"]["截止时间"]["value"] == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "截止2027-01-01 24:01。",
+        "截止2027-01-01 20:30或21:30。",
+        "延至2027年1月2日，时刻另定。",
+        "截止9999-12-31 24:00。",
+        "截止2027-01-03。最迟2027-01-04收稿。",
+        "截止2027-01-01 12:3。",
+        "截止2027-01-01 24:00。最终收件时间为2027-01-02 01:00。",
+    ],
+)
+def test_unclear_time_excludes_candidate(api, text):
+    p = draft(api, text="提交草图。" + text)
+    assert "截止时间" not in p["snapshot"] and p["questions"]
+    assert confirm(api, p, reason="已看过", accepted=["草图"]).status_code == 409
+
+
+def test_scope_and_forwarded_updates(api):
+    meta = {"course": "力学实验", "title": "实验三 受力"}
+    p = draft(api, **meta, text="力学实验 01班 · 实验三 受力\n交草图。")
+    task = confirm(api, p).json()["id"]
+    for text in (
+        "光学实验 01班 · 实验三 受力\n交报告。",
+        "实验四报告改为2027年1月5日提交。",
+        "转来的消息说截止2027年1月9日。",
+    ):
+        update = draft(api, **meta, text=text, published=None, task=task)
+        assert (
+            update["questions"]
+            and confirm(api, update, reason="复核").status_code == 409
+        )
+
+
+def test_limits_cancellation_and_partial_review(api):
+    p = draft(
+        api,
+        text="提交报告和视频。报告正文不少于一万字。视频30秒起，视频不要超过三分钟。",
+    )
+    s = p["snapshot"]
+    assert s["报告字数下限"]["value"] == "≥ 10000 字"
+    assert s["视频时长下限"]["value"] == "≥ 30 秒"
+    assert s["视频时长上限"]["value"] == "≤ 180 秒"
+    assert confirm(api, p, accepted=["视频时长上限"]).status_code == 422
+    key = confirm(api, p).json()["id"]
+    invalid = draft(
+        api, task=key, text="视频至少4分钟。", published=UPDATE["published"]
+    )
+    assert invalid["questions"] and confirm(api, invalid).status_code == 409
+    cancel = draft(api, task=key, text="不收视频了。", published=UPDATE["published"])
+    assert confirm(api, cancel, accepted=["视频"]).status_code == 422
+    assert set(confirm(api, cancel).json()["snapshot"]) == {"报告", "报告字数下限"}
+
+
+def test_relax_and_cancel_specific_items(api):
+    p = draft(
+        api,
+        text="交纸质手册、RAW 原片、A3纸图和DWG电子图。请实际运行程序。只收PDF。须分成两个文件。",
+    )
+    task = confirm(api, p).json()["id"]
+    p = draft(
+        api,
+        task=task,
+        text="不收RAW原片。A3纸图取消。停用纸质手册。运行程序可选。PDF和JPG均可。可以合并。",
+        published=UPDATE["published"],
+    )
+    operations = {x["field"]: x["action"] for x in p["diff"]}
+    assert operations == {
+        "RAW原片": "取消",
+        "A3纸图": "取消",
+        "纸质手册": "取消",
+        "运行程序": "放宽",
+        "提交格式": "放宽",
+        "文件组合": "放宽",
+    }
+    s = confirm(api, p).json()["snapshot"]
+    assert s["DWG电子图"]["value"] == "必交"
+    assert s["运行程序"]["value"] == "可选"
+    assert set(s["提交格式"]["value"].split("或")) == {"PDF", "JPG"}
+
+
+def test_old_paper_size_cannot_overwrite_without_review(api):
+    key = confirm(api, draft(api, text="版面用A2。")).json()["id"]
+    p = draft(api, task=key, text="幅面改为A3。", published="2026-12-14T12:00+08:00")
+    assert p["warnings"] and confirm(api, p).status_code == 409
+    assert api.get("/tasks").json()[0]["snapshot"]["幅面"]["value"] == "A2"
+
+
+@pytest.fixture
+def model_items(monkeypatch):
+    items = []
+    for k, v in {
+        "URL": "https://example.invalid/chat/completions",
+        "NAME": "test",
+        "KEY": "mock",
+    }.items():
+        monkeypatch.setenv("KEJI_MODEL_" + k, v)
+
+    def fake(url, **kwargs):
+        assert items, "unexpected model request"
+        content = json.dumps({"items": items})
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"choices": [{"message": {"content": content}}]},
+        )
+
+    monkeypatch.setattr(httpx, "post", fake)
+    return items
+
+
+def model_draft(api, text, **kwargs):
+    response = api.post("/compare?use_model=true", json=BASE | {"text": text} | kwargs)
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_model_new_fields_evidence_and_consent(api, model_items):
+    due = "最迟2027年3月1日24:00收稿。"
+    note = "请附上调研笔记。"
+    model_items.extend(
+        [
+            {"field": "截止时间", "value": "2027年3月1日24:00", "quote": due},
+            {"field": "调研笔记", "value": "必交", "quote": note},
+            {"field": "报告", "value": "可选", "quote": "提交报告。"},
+            {"field": "笔记", "value": "必交", "quote": note},
+            {"field": "未知", "quote": "提交报告。", "extra": True},
+            None,
+        ]
+    )
+    text = "提交报告。\n  " + note + due
+    p = model_draft(api, text)
+    assert set(p["snapshot"]) == {"报告", "交付物·调研笔记", "截止时间"}
+    assert p["snapshot"]["报告"]["value"] == "必交"
+    assert p["snapshot"]["截止时间"]["value"] == "2027-03-02T00:00+08:00"
+    for key in ("交付物·调研笔记", "截止时间"):
+        proof = p["snapshot"][key]["proof"]
+        assert (
+            proof["model"] == "test"
+            and text[proof["start"] : proof["end"]] == proof["quote"]
+        )
+    assert confirm(api, p).status_code == 422
+    assert api.get("/tasks").json() == []
+    saved = confirm(api, p, accepted=["报告", "交付物·调研笔记"]).json()
+    assert "截止时间" not in saved["snapshot"]
+    key = saved["id"]
+    sheet = api.post(f"/tasks/{key}/sheet/1").json()
+    assert "调研笔记" not in str(sheet)
+    model_items[:] = [{"field": "调研笔记", "value": "取消", "quote": "撤销调研笔记。"}]
+    cancelled = model_draft(
+        api, "撤销调研笔记。", task=key, published=UPDATE["published"]
+    )
+    assert cancelled["diff"][0]["action"] == "取消"
+    assert set(
+        confirm(api, cancelled, accepted=["交付物·调研笔记"]).json()["snapshot"]
+    ) == {"报告"}
+
+
+def test_model_relaxation_and_rejected_fabrications(api, model_items):
+    model_items.extend(
+        [
+            {"field": "文件组合", "value": "可分可合", "quote": "允许合为一个文件。"},
+            {"field": "提交格式", "value": "PDF或PNG", "quote": "PDF与PNG都接受。"},
+            {"field": "视频", "value": "必交", "quote": "附上视频。"},
+            {"field": "账号", "value": "必交", "quote": "请提供账号。"},
+            {"field": "数据集", "value": "必交", "quote": "不建议附上数据集。"},
+            {
+                "field": "截止时间",
+                "value": "2027-01-02",
+                "quote": "最迟2027年1月1日收稿。",
+            },
+            {"field": "报告", "value": "取消", "quote": "请提供报告。"},
+        ]
+    )
+    p = model_draft(
+        api,
+        "允许合为一个文件。PDF与PNG都接受。附上视频。附上视频。请提供账号。不建议附上数据集。最迟2027年1月1日收稿。请提供报告。",
+    )
+    assert {item["field"]: item["action"] for item in p["diff"]} == {
+        "文件组合": "放宽",
+        "提交格式": "放宽",
+    }
+
+
+def test_model_conflict_cannot_be_confirmed(api, model_items):
+    model_items.extend(
+        [
+            {"field": "调研笔记", "value": "必交", "quote": "请附上调研笔记。"},
+            {"field": "调研笔记", "value": "可选", "quote": "调研笔记可选。"},
+        ]
+    )
+    p = model_draft(api, "请附上调研笔记。调研笔记可选。提交报告。")
+    assert p["questions"] and set(p["snapshot"]) == {"报告"}
+    assert confirm(api, p, accepted=["报告"]).status_code == 409
+
+
+def test_skip_model_on_scope_and_mixed_deadline_conflicts(api, model_items):
+    for text in (
+        "仅对未通过的同学开放。提交草图。",
+        "截止2027-01-01。最晚2027-01-02收稿。",
+    ):
+        p = model_draft(api, text)
+        assert "暂不调用" in p["model_status"] and p["questions"]
+        assert confirm(api, p).status_code == 409
+
+
+def test_mixed_obligations_and_no_unintended_cancellation(api):
+    p = draft(api, text="报告必交和视频可选。")
+    assert p["snapshot"]["报告"]["value"] == "必交"
+    assert p["snapshot"]["视频"]["value"] == "可选"
+    key = confirm(api, p).json()["id"]
+    p = draft(
+        api,
+        task=key,
+        text="取消视频时长限制。报告不用重新提交。会议改到2027-01-03。",
+        published=UPDATE["published"],
+    )
+    assert not p["diff"] and confirm(api, p).status_code == 409
+
+
+def test_model_does_not_invent_new_field_from_partial_name(api, model_items):
+    model_items.extend(
+        [
+            {"field": "记录册", "value": "必交", "quote": "请附上实验记录册。"},
+            {"field": "附上实验记录册", "value": "必交", "quote": "请附上实验记录册。"},
+            {"field": "报告", "value": "取消", "quote": "撤销报告格式限制。"},
+        ]
+    )
+    p = model_draft(api, "请附上实验记录册。撤销报告格式限制。")
+    assert p["questions"] and not p["diff"] and not p["warnings"]
