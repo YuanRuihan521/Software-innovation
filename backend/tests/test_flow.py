@@ -231,6 +231,43 @@ def test_plan(api):
     assert "循环" in api.post("/plan", json=data).json()["detail"]
     assert (fail["available"], fail["required"]) == (360, 390)
     assert fail["locked"][0]["locked"]
+    assert fail["locked"][0]["start"].startswith("2026-12-21T20:00")
+
+
+def test_matching_requires_clear_winner(api):
+    first = draft(api, group="A组")
+    confirm(api, first)
+    second = draft(api, group="B组")
+    confirm(api, second)
+    match = draft(api)["matches"]
+    assert len(match) == 2
+    assert all(not item["recommend"] for item in match)
+    assert abs(match[0]["score"] - match[1]["score"]) < 0.15
+
+
+def test_model_is_skipped_when_rules_find_conflict(api, monkeypatch):
+    initial = draft(api)
+    key = confirm(api, initial).json()["id"]
+    monkeypatch.setenv("KEJI_MODEL_URL", "https://example.invalid/chat/completions")
+    monkeypatch.setenv("KEJI_MODEL_NAME", "test")
+    monkeypatch.setenv("KEJI_MODEL_KEY", "mock")
+
+    def unexpected_call(*args, **kwargs):
+        raise AssertionError("ambiguous notices must not be sent to the model")
+
+    monkeypatch.setattr(httpx, "post", unexpected_call)
+    response = api.post(
+        "/compare?use_model=true",
+        json=BASE
+        | {
+            "task": key,
+            "text": "截止改到2026-12-22 18:00。最终收件时间为2026-12-23 18:00。",
+            "published": "2026-12-16T10:00+08:00",
+        },
+    ).json()
+    assert response["questions"]
+    assert "暂不调用外部模型" in response["model_status"]
+    assert "截止时间" not in {item["field"] for item in response["diff"]}
 
 
 def test_per_change_review(api):

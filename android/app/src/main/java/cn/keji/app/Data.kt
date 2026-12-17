@@ -248,7 +248,9 @@ class Desk(app: Application) : AndroidViewModel(app) {
             try {
                 action()
             } catch (e: CancellationException) {
-                throw e
+                if (e is TimeoutCancellationException)
+                    message = "PDF/OCR 处理超过 300 秒，草稿已保留。请缩小选区或手动粘贴"
+                else throw e
             } catch (_: IOException) {
                 online = false
                 message = "连接中断，草稿已保留。请检查后端与 adb reverse，再刷新核对。"
@@ -276,20 +278,22 @@ class Desk(app: Application) : AndroidViewModel(app) {
                 cropBitmap = decodePhoto(getApplication(), uri)
                 crop = Rect(.06f, .1f, .94f, .9f)
             } else {
-                val text = readPage(getApplication(), uri, page).trim()
-                require(text.isNotBlank())
+                val result = withTimeout(300_000) { readPage(getApplication(), uri, page) }
+                require(result.text.isNotBlank())
                 cropBitmap = null
-                edit(draft.copy(text = text, kind = "PDF 文本", page = page.toString()))
+                edit(draft.copy(text = result.text, kind = "PDF 文本", page = page.toString()))
+                draftProof = result
+                withContext(Dispatchers.IO) { result.save(draftDir) }
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            message = "无法取文，请检查页码、文件加密或图片清晰度，也可手动粘贴"
+            } catch (e: Exception) {
+            message = e.message ?: "无法取文，请检查页码、文件加密或图片清晰度，也可手动粘贴"
         }
     }
 
     fun recognizeCrop() = runWork {
-        val result = readCrop(cropBitmap!!, crop)
+        val result = withTimeout(300_000) { readCrop(cropBitmap!!, crop) }
         require(result.text.isNotBlank()) { "选区没有识别到文字，请重新框选或粘贴" }
         edit(draft.copy(text = result.text, kind = "截图识别", page = ""))
         modelConsent = false

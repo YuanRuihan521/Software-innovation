@@ -139,7 +139,10 @@ def analyze(notice: Notice, db: DB, user: User, use_model: bool = False):
         key, base, old, meta = task.id, task.version, task.snapshot, task.meta
     else:
         key, base, old = digest("new" + source)[:32], 0, {}
-    model_status = supplement(notice, source, changes) if use_model else ""
+    if use_model and questions:
+        model_status = "规则检测到待澄清内容，暂不调用外部模型"
+    else:
+        model_status = supplement(notice, source, changes) if use_model else ""
     snapshot, diff, warnings = compare(old, changes)
     if "报告打包" in snapshot and "报告" not in snapshot:
         questions.append("请先关联原报告任务或补充报告要求")

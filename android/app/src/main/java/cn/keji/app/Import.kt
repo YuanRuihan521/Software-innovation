@@ -10,6 +10,7 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.rendering.PDFRenderer
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -19,21 +20,37 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 // Read only the selected file. Raw bytes never enter a network request.
-suspend fun readPage(context: Context, uri: Uri, page: Int) =
+suspend fun readPage(context: Context, uri: Uri, page: Int): LocalProof =
     withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
-        run {
-            PDFBoxResourceLoader.init(context)
-            resolver.openInputStream(uri)!!.buffered().use { stream ->
-                PDDocument.load(stream).use { doc ->
-                    require(!doc.isEncrypted && page in 1..doc.numberOfPages)
+        PDFBoxResourceLoader.init(context)
+        resolver.openInputStream(uri)!!.buffered().use { stream ->
+            PDDocument.load(stream).use { doc ->
+                require(!doc.isEncrypted && page in 1..doc.numberOfPages) {
+                    "PDF 已加密或页码超出范围，请解密后重试或手动粘贴"
+                }
+                val text =
                     PDFTextStripper()
                         .apply {
                             startPage = page
                             endPage = page
                         }
                         .getText(doc)
+                        .trim()
+                require(text.length <= 8000) { "本页文字超过 8000 字，请选择正文片段后手动补充" }
+                if (text.isNotBlank()) return@withContext LocalProof(text)
+
+                val box = doc.getPage(page - 1).mediaBox
+                val scale = (3072f / maxOf(box.width, box.height)).coerceAtMost(2f).coerceAtLeast(.25f)
+                val bitmap = PDFRenderer(doc).renderImage(page - 1, scale)
+                val recognized = recognizeBitmap(bitmap)
+                require(recognized.text.isNotBlank()) {
+                    "PDF 无可提取文字，且本页 OCR 未识别到文字，请核对页面或手动粘贴"
                 }
+                require(recognized.text.length <= 8000) {
+                    "识别文字超过 8000 字，请选择正文片段后手动补充"
+                }
+                recognized
             }
         }
     }
@@ -75,8 +92,11 @@ data class LocalProof(
         val hits = JSONArray()
         for (row in rows.objects()) {
             val start = row.optInt("start", -1)
-            val end = start + row.str("text").length
-            if (start >= 0 && start <= range.last && end > range.first)
+            val line = row.str("text")
+            val end = start + line.codePointCount(0, line.length)
+            val rangeStart = text.codePointCount(0, range.first)
+            val rangeEnd = text.codePointCount(0, range.last + 1)
+            if (start >= 0 && start < rangeEnd && end > rangeStart)
                 hits.put(row.getJSONArray("box"))
         }
         return hits
@@ -109,32 +129,38 @@ suspend fun readCrop(bitmap: Bitmap, rect: Rect) =
                 (rect.width * bitmap.width).toInt().coerceIn(1, bitmap.width - x),
                 (rect.height * bitmap.height).toInt().coerceIn(1, bitmap.height - y),
             )
-        val recognizer = TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
-        try {
-            val result = recognizer.process(InputImage.fromBitmap(image, 0)).await()
-            val lines = result.textBlocks.flatMap { it.lines }.filter { it.text.isNotBlank() }
-            val rows = JSONArray()
-            var offset = 0
-            for (line in lines) {
-                val start = offset
-                offset += line.text.trim().length + 1
-                val box = line.boundingBox ?: continue
-                val coords =
-                    listOf(
-                        box.left.toDouble() / image.width,
-                        box.top.toDouble() / image.height,
-                        box.width().toDouble() / image.width,
-                        box.height().toDouble() / image.height,
-                    )
-                rows.put(
-                    JSONObject()
-                        .put("start", start)
-                        .put("text", line.text.trim())
-                        .put("box", JSONArray(coords))
-                )
-            }
-            LocalProof(lines.joinToString("\n") { it.text.trim() }.trim(), image, rows)
-        } finally {
-            recognizer.close()
-        }
+        recognizeBitmap(image)
     }
+
+private suspend fun recognizeBitmap(image: Bitmap): LocalProof {
+    val recognizer = TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
+    try {
+        val result = recognizer.process(InputImage.fromBitmap(image, 0)).await()
+        val lines = result.textBlocks.flatMap { it.lines }.filter { it.text.isNotBlank() }
+        val rows = JSONArray()
+        var offset = 0
+        val textLines = lines.map { it.text.trim() }
+        for ((index, line) in lines.withIndex()) {
+            val content = textLines[index]
+            val start = offset
+            offset += content.codePointCount(0, content.length) + 1
+            val box = line.boundingBox ?: continue
+            val coords =
+                listOf(
+                    box.left.toDouble() / image.width,
+                    box.top.toDouble() / image.height,
+                    box.width().toDouble() / image.width,
+                    box.height().toDouble() / image.height,
+                )
+            rows.put(
+                JSONObject()
+                    .put("start", start)
+                    .put("text", content)
+                    .put("box", JSONArray(coords))
+            )
+        }
+        return LocalProof(textLines.joinToString("\n").trim(), image, rows)
+    } finally {
+        recognizer.close()
+    }
+}

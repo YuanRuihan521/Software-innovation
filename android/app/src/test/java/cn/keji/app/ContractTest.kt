@@ -45,6 +45,16 @@ class ContractTest {
     }
 
     @Test
+    fun screenshotRowsUseUnicodeCodePointOffsets() {
+        val rows =
+            org.json.JSONArray()
+                .put(JSONObject().put("start", 0).put("text", "📌通知").put("box", org.json.JSONArray(listOf(0, 0, 1, 1))))
+                .put(JSONObject().put("start", 4).put("text", "截止2026-12-24").put("box", org.json.JSONArray(listOf(0, 1, 1, 1))))
+        val proof = JSONObject().put("quote", "截止2026-12-24").put("start", 4)
+        assertEquals(1, LocalProof("📌通知\n截止2026-12-24", rows = rows).matches(proof).length())
+    }
+
+    @Test
     fun versionedInviteExcludesPrivateData() {
         val data =
             JSONObject(

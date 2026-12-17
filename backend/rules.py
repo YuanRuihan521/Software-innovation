@@ -5,6 +5,9 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 CN = ZoneInfo("Asia/Shanghai")
+SCORE_WEIGHTS = {"名称": 0.40, "交付物": 0.25, "明确引用": 0.10}
+RECOMMEND_THRESHOLD = 0.80
+RECOMMEND_MARGIN = 0.15
 DATE = re.compile(
     r"(?:(\d{4})[-年/.](\d{1,2})[-月/.](\d{1,2})日?|下周([一二三四五六日天]))(?:\s*(\d{1,2})(?:[:：](\d{2})|[时点](?:(\d{1,2})分?)?))?"
 )
@@ -204,12 +207,15 @@ def rank(source, changes, tasks):
             continue
         features = {}
         a, b = grams(source.title), grams(meta["title"])
-        features["名称"] = (0.40, len(a & b) / len(a | b))
+        features["名称"] = (SCORE_WEIGHTS["名称"], len(a & b) / len(a | b))
         a, b = set(ITEMS) & changes.keys(), set(ITEMS) & task.snapshot.keys()
         if a and b:
-            features["交付物"] = (0.25, len(a & b) / min(len(a), len(b)))
+            features["交付物"] = (
+                SCORE_WEIGHTS["交付物"],
+                len(a & b) / min(len(a), len(b)),
+            )
         if "上次" + meta["title"] in source.text:
-            features["明确引用"] = (0.10, 1.0)
+            features["明确引用"] = (SCORE_WEIGHTS["明确引用"], 1.0)
         score = sum(w * s for w, s in features.values()) / sum(
             w for w, s in features.values()
         )
@@ -227,7 +233,10 @@ def rank(source, changes, tasks):
         best = ranked[0]
         best["recommend"] = (
             len(best["features"]) >= 2
-            and best["score"] >= 0.8
-            and (len(ranked) == 1 or best["score"] - ranked[1]["score"] >= 0.15)
+            and best["score"] >= RECOMMEND_THRESHOLD
+            and (
+                len(ranked) == 1
+                or best["score"] - ranked[1]["score"] >= RECOMMEND_MARGIN
+            )
         )
     return ranked
