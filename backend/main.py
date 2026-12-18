@@ -16,7 +16,14 @@ from sqlalchemy.orm import Session
 from . import team
 from .model import supplement
 from .planner import Plan, preview
-from .rules import compare, extract, rank, validate_snapshot
+from .rules import (
+    CONDITIONAL,
+    SCOPE_QUESTION,
+    compare,
+    extract,
+    rank,
+    validate_snapshot,
+)
 from .storage import Base, Clause, Proposal, Revision, SavedPlan, Source, Task
 
 Label = Annotated[str, Field(min_length=1, max_length=80)]
@@ -83,7 +90,7 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="课迹", version="0.2", lifespan=lifespan)
+app = FastAPI(title="课迹", version="0.3.0", lifespan=lifespan)
 
 
 def owned(db, model, key, user):
@@ -99,7 +106,7 @@ def view(t):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "keji", "version": "0.2"}
+    return {"status": "ok", "service": "keji", "version": app.version}
 
 
 @app.get("/tasks")
@@ -131,7 +138,13 @@ def propose(db, user, key, base, source, **body):
 
 
 @app.post("/compare")
-def analyze(notice: Notice, db: DB, user: User, use_model: bool = False):
+def analyze(
+    notice: Notice,
+    db: DB,
+    user: User,
+    use_model: bool = False,
+    scope_proposal: str | None = None,
+):
     meta = notice.model_dump(
         include={"course", "cohort", "term", "title", "lab", "group"}
     )
@@ -145,20 +158,61 @@ def analyze(notice: Notice, db: DB, user: User, use_model: bool = False):
         key, base, old, meta = task.id, task.version, task.snapshot, task.meta
     else:
         key, base, old = digest("new" + source)[:32], 0, {}
+    # Scope is an explicit decision for one unchanged notice and task version.
+    if scope_proposal:
+        prior = owned(db, Proposal, scope_proposal, user)
+        if (
+            not prior.body.get("scope_prompt")
+            or prior.source != source
+            or prior.task != key
+            or prior.base != base
+            or SCOPE_QUESTION not in questions
+            or db.execute(
+                update(Proposal)
+                .filter_by(id=prior.id, state="pending")
+                .values(state="clarified")
+            ).rowcount
+            != 1
+        ):
+            raise HTTPException(409, "适用范围确认已失效，请重新比对")
+        questions.remove(SCOPE_QUESTION)
     if use_model and questions:
         model_status = "规则检测到待澄清内容，暂不调用外部模型"
     else:
-        model_status = supplement(notice, source, changes, questions) if use_model else ""
-    snapshot, diff, warnings = compare(old, changes)
+        model_status = (
+            supplement(notice, source, changes, questions) if use_model else ""
+        )
+    snapshot, diff, warnings, timing = compare(old, changes)
     questions.extend(validate_snapshot(snapshot))
-    if not diff:
+    duplicate = (not base and db.get(Task, key)) or db.scalar(
+        select(Revision).filter_by(task=key, source=source)
+    )
+    scope_prompt = None
+    if any("不一致" in q for q in questions):
+        outcome = "拦截"
+    elif questions:
+        outcome = "待澄清"
+        if questions == [SCOPE_QUESTION] and diff and not duplicate and not timing:
+            scope_prompt = next(
+                line.strip()
+                for line in notice.text.splitlines()
+                if CONDITIONAL.search(line)
+            )
+    elif duplicate or (not diff and changes and not warnings):
+        outcome = "重复不变"
+        questions.append(
+            "这份通知已经确认过" if duplicate else "与当前清单相同，保留现行版"
+        )
+    elif not diff:
+        outcome = "无候选"
         questions.append("没有新的可确认条款，请核对原文或手动补充")
-    if (
-        db.get(Task, key)
-        and not base
-        or db.scalar(select(Revision).filter_by(task=key, source=source))
-    ):
-        questions.append("这份通知已经确认过")
+    elif timing == "旧通知不覆盖":
+        outcome = timing
+        questions.append("旧通知不能覆盖较新的条款，请核实发布时间或从版本历史恢复")
+    else:
+        outcome = timing or ("待澄清" if warnings else "预览")
+    if SCOPE_QUESTION in questions or outcome in ("拦截", "旧通知不覆盖", "重复不变"):
+        snapshot, diff = old, []
     return propose(
         db,
         user,
@@ -172,6 +226,9 @@ def analyze(notice: Notice, db: DB, user: User, use_model: bool = False):
         warnings=warnings,
         matches=ranked,
         model_status=model_status,
+        outcome=outcome,
+        scope_prompt=scope_prompt,
+        scope_confirmed=bool(scope_proposal),
     )
 
 
@@ -321,6 +378,7 @@ def confirm(ref: str, decision: Decision, db: DB, user: User):
                     "diff": diff,
                     "accepted": accepted,
                     "reason": decision.reason,
+                    "scope_confirmed": body.get("scope_confirmed", False),
                     "confirmed": datetime.now(UTC).isoformat(),
                 },
             )

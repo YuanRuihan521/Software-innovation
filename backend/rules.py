@@ -3,12 +3,27 @@
 import re
 from datetime import datetime
 
-from .clauses import ITEMS, NUMBER, PARENTS, clauses, constraints, number, requirement
+from .clauses import (
+    BOUND_FIELDS,
+    ITEMS,
+    NUMBER,
+    PARENTS,
+    clauses,
+    constraints,
+    number,
+    requirement,
+)
 from .deadlines import read_deadline
 
 SCORE_WEIGHTS = {"名称": 0.40, "交付物": 0.25, "明确引用": 0.10}
 RECOMMEND_THRESHOLD = 0.80
 RECOMMEND_MARGIN = 0.15
+
+
+CONDITIONAL = re.compile(
+    r"仅限(?!格式)|仅对|尚未通过|未通过的同学|未完成的同学|未提交的同学"
+)
+SCOPE_QUESTION = "通知包含条件性适用范围，请确认该条件是否适用于你"
 
 
 def scope_questions(source):
@@ -28,11 +43,15 @@ def scope_questions(source):
         n != selected_lab[1] for n in re.findall(experiment, source.text)
     ):
         questions.append("原文实验编号与所选任务不一致，请核对适用范围")
-    if re.search(
-        r"仅限(?!格式)|仅对|尚未通过|未通过的同学|未完成的同学|未提交的同学",
-        source.text,
+    if CONDITIONAL.search(source.text):
+        questions.append(SCOPE_QUESTION)
+    if (
+        not source.published
+        and "下周" in source.text
+        and not cohorts
+        and source.course not in source.text
     ):
-        questions.append("通知包含条件性适用范围，请确认该条件是否适用于你")
+        questions.append("请核实这份通知所属的课程和任务，补充原发布时间及准确截止时间")
     if not source.published and re.search("转来|转发|听说", source.text):
         questions.append("请核实转发消息的原发布时间与适用范围")
     return questions
@@ -60,6 +79,7 @@ def extract(source, source_id):
     questions = scope_questions(source)
     ambiguous_fields = set()
     possible_dates = set()
+    previous_quote = ""
     for proof in proofs(source, source_id):
         quote = proof["quote"]
 
@@ -118,9 +138,10 @@ def extract(source, source_id):
                 if re.search(ITEMS[field], quote, re.IGNORECASE):
                     add(field, "必交")
         try:
-            constraints(quote, add)
+            constraints(quote, add, previous_quote)
         except ValueError as exc:
             questions.append(str(exc))
+        previous_quote = quote
     if len(possible_dates) > 1:
         changes.pop("截止时间", None)
         questions.append("截止时间 有多个不同说法，请确认后再更新")
@@ -131,7 +152,7 @@ def validate_snapshot(snapshot):
     for child, parent in PARENTS.items():
         if child in snapshot and parent not in snapshot:
             yield f"{child} 需要与{parent}一同核对"
-    for name in ("视频时长", "报告字数", "反思字数", "文字字数"):
+    for name in BOUND_FIELDS:
         low, high = snapshot.get(name + "下限"), snapshot.get(name + "上限")
         if (
             low
@@ -145,6 +166,7 @@ def compare(old, changes):
     result = old.copy()
     diff = []
     warnings = []
+    timing = None
     expanded = changes.copy()
     for child, parent in PARENTS.items():
         if parent in changes and changes[parent]["value"] is None and child in old:
@@ -153,7 +175,9 @@ def compare(old, changes):
         prior = old.get(field)
         value = item["value"]
         if (prior or {}).get("value") == value:
-            if prior is None:
+            if prior is None and not (
+                field in PARENTS and field.endswith(("下限", "上限"))
+            ):
                 warnings.append(f"{field} 没有可取消的旧条款")
             continue
         action = item["action"]
@@ -164,14 +188,20 @@ def compare(old, changes):
             now = item["proof"]["published"]
             if not before or not now:
                 warnings.append(f"{field} 缺少发布时间，请核实先后顺序")
-            elif datetime.fromisoformat(now) <= datetime.fromisoformat(before):
-                warnings.append(f"{field} 来自更早或同时发布的通知")
+            elif datetime.fromisoformat(now) < datetime.fromisoformat(before):
+                warnings.append(f"{field} 来自更早的通知，保留现行版")
+                timing = "旧通知不覆盖"
+            elif datetime.fromisoformat(now) == datetime.fromisoformat(before):
+                warnings.append(
+                    f"{field} 同时发布，原值为 {prior['value']}，新说法为 {value}。应以哪条为准？请提供裁定依据"
+                )
+                timing = timing or "待澄清"
         diff.append({"field": field, "action": action, "old": prior, "new": item})
         if value is None:
             result.pop(field, None)
         else:
             result[field] = item
-    return result, diff, warnings
+    return result, diff, warnings, timing
 
 
 def rank(source, changes, tasks):

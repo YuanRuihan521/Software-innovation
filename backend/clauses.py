@@ -19,6 +19,8 @@ ITEMS = {
     "路线图": "路线图",
     "新闻稿": "新闻稿|文字稿",
     "观察日志": "观察日志",
+    "选题": r"(?<![多单])选题",
+    "阶段练习": "阶段练习",
     "样稿照片": "拍摄实物样稿|样稿照片",
 }
 ITEMS.update(
@@ -78,12 +80,28 @@ PARENTS = {
     "路线图位置": "路线图",
     "变量编码": "问卷",
     "配图数量下限": "配图",
+    "配图数量上限": "配图",
+    "视频份数": "视频",
+    "例句数": "例句卡",
+    "每例点评": "例句卡",
+    "路线图数量": "路线图",
+    "草图视角": "草图",
+    "对话数量": "对话记录",
+    "说明文件位置": "README",
+    "运行说明": "README",
+    "视频提交方式": "视频",
+    "版本历史": "代码仓",
+    "心得篇幅": "阅读心得",
+    "心得纸张": "阅读心得",
+    "心得作者": "阅读心得",
+    "拍摄角度下限": "样稿照片",
+    "拍摄角度上限": "样稿照片",
 }
 CANCEL = re.compile(r"无需|不用|不再|取消|不必|免交|不收|停用|不需要|不交|不提交")
 OPTIONAL = re.compile(r"可选|选交|自愿|可以不|可不交|非必交")
 REQUIRE = re.compile(
     r"提交|需交|补交|上交|另交|上传|必交|录制|递交|请交|前交|组交|人交|专题交|^交|"
-    r"请附(?!上)|再附|^附(?!上)|还要有|加上|在线填|实际运行|分析代码逻辑|请拍摄|也收|"
+    r"请附(?!上)|再附|^附(?!上)|还要有|加上|在线填|实际运行|分析代码逻辑|请拍摄|也收|请在学习平台完成|"
     r"传到|传教学平台|打包交|交[一两二三四五\d]+份|交两种版本"
 )
 
@@ -151,7 +169,41 @@ def number(text):
     return DIGITS[text]
 
 
+BOUND_FIELDS = (
+    "视频时长",
+    "报告字数",
+    "反思字数",
+    "文字字数",
+    "配图数量",
+    "拍摄角度",
+    "单套次数",
+)
+
+
+def bound(field, n, unit, lower):
+    if unit == "分钟":
+        n, unit = n * 60, "秒"
+    return field + ("下限" if lower else "上限"), f"{'≥' if lower else '≤'} {n} {unit}"
+
+
 def limits(quote, add):
+    for part in clauses(quote):
+        attempts = re.search(
+            rf"每套(?:题)?(?:最多|至多|不超过)(?:可)?(?:提交|作答)?\s*({NUMBER})\s*次",
+            part,
+        )
+        if attempts:
+            add(*bound("单套次数", number(attempts[1]), "次", False))
+        angles = re.search(
+            rf"(至少|不少于|最多|至多)(?:覆盖|拍摄)?\s*({NUMBER})\s*个角度", part
+        )
+        if angles:
+            add(
+                *bound(
+                    "拍摄角度", number(angles[2]), "个", angles[1] in ("至少", "不少于")
+                )
+            )
+
     for match in LIMIT.finditer(quote):
         op, raw, unit, suffix_raw, suffix_unit = match.groups()
         unit = unit or suffix_unit
@@ -159,8 +211,6 @@ def limits(quote, add):
         lower = op in (None, "至少", "不少于", "不低于", "≥")
         if unit in ("分钟", "秒") and re.search(ITEMS["视频"], quote):
             field = "视频时长"
-            n *= 60 if unit == "分钟" else 1
-            unit = "秒"
         elif unit == "字":
             field = (
                 "报告字数"
@@ -173,17 +223,71 @@ def limits(quote, add):
             field = "配图数量"
         else:
             continue
-        add(
-            field + ("下限" if lower else "上限"), f"{'≥' if lower else '≤'} {n} {unit}"
+        add(*bound(field, n, unit, lower))
+
+
+def remove_limits(quote, add):
+    for part in clauses(quote):
+        match = re.fullmatch(
+            r"(?:本次)?(?:取消|撤销|去掉)(视频时长|报告字数|配图数量)(上限|下限|限制)[。；！]?",
+            part,
         )
+        if match:
+            for suffix in ["上限", "下限"] if match[2] == "限制" else [match[2]]:
+                add(match[1] + suffix, None, "取消")
 
 
-def constraints(quote, add):
+def constraints(quote, add, previous_quote=""):
+    remove_limits(quote, add)
     if re.search(
         r"[?？]|建议|不得(?!超过)|不允许|不可|暂缓|取消|不再|无需|不用|免交|不收", quote
     ):
         return
     limits(quote, add)
+    sets = re.search(rf"({NUMBER})套题都在.{{1,12}}完成", quote)
+    if sets:
+        add("题目套数", number(sets[1]))
+    entry = re.search(
+        r"(?:在|传到|传)(学员空间|学习平台|教学平台|课程平台|[\u4e00-\u9fff]{1,6}作业区)(?:完成|[。！；，,]|$)",
+        quote,
+    )
+    if entry:
+        add("提交入口", entry[1])
+    if "草图" in quote and "正面和侧面" in quote:
+        add("草图视角", "正面和侧面")
+    if "README" in quote.upper() and "根目录" in quote:
+        add("说明文件位置", "根目录")
+    if "README" in quote.upper() and re.search(
+        r"(?:写清|说明|列出)运行(?:方法|步骤)", quote
+    ):
+        add("运行说明", "必写")
+    if "视频链接" in quote and re.search("附|提交|上传", quote):
+        add("视频提交方式", "链接")
+    if re.search("含(?:版本|提交)?历史的代码仓", quote):
+        add("版本历史", "保留")
+    if "阅读心得" in quote or (
+        "阅读心得" in previous_quote
+        and requirement(previous_quote, ITEMS["阅读心得"]) == ("必交", "设置")
+    ):
+        page = re.search(rf"每(?:个)?人写({NUMBER})页([AB][0-6])纸", quote)
+        if page:
+            add("心得作者", "每人")
+            add("心得篇幅", f"{number(page[1])} 页")
+            add("心得纸张", page[2])
+    if re.search("组长.{0,40}(?:提交|交齐)", quote):
+        add("提交人", "组长")
+    for pattern, field, unit in (
+        (rf"交({NUMBER})份(?:最终)?视频", "视频份数", "份"),
+        (rf"附({NUMBER})张(?:手绘)?(?:走访)?路线图", "路线图数量", "张"),
+        (rf"({NUMBER})组(?:完整)?对话记录", "对话数量", "组"),
+        (rf"共({NUMBER})例", "例句数", "例"),
+        (rf"每例(?:写)?({NUMBER})句点评", "每例点评", "句"),
+        (rf"发言({NUMBER})分钟", "发言时长", "秒"),
+    ):
+        hit = re.search(pattern, quote)
+        if hit and (field not in ("例句数", "每例点评") or "例句卡" in quote):
+            amount = number(hit[1]) * (60 if unit == "秒" else 1)
+            add(field, f"{amount} {unit}")
     if re.search(r"报告.*(?:可|允许).*合并", quote):
         add("报告打包", "可合并文件，保留各份内容", "放宽")
     elif re.search(r"(?:须|必须|要求)分(?:成|开).{0,6}文件", quote):

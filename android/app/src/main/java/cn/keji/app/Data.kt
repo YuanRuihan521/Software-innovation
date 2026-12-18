@@ -27,7 +27,16 @@ fun JSONObject.str(key: String) = if (isNull(key)) "" else getString(key)
 fun String.beijing() =
     LocalDateTime.parse(trim().replace(' ', 'T')).atOffset(ZoneOffset.ofHours(8)).toString()
 
-fun String.displayTime() = replace('T', ' ').removeSuffix("+08:00")
+fun String.displayTime() =
+    if (matches(Regex("""\d{4}-\d\d-\d\dT\d\d:\d\d(?:\+08:00)?""")))
+        replace('T', ' ').removeSuffix("+08:00")
+    else this
+
+fun JSONObject.initialSelection(recovery: Boolean) =
+    getJSONArray("diff").objects()
+        .filter { recovery || it.optJSONObject("new")?.optJSONObject("proof")?.has("model") != true }
+        .map { it.str("field") }
+        .toSet()
 
 fun JSONObject.valueOf(field: String) = optJSONObject(field)?.str("value").orEmpty()
 
@@ -365,16 +374,7 @@ class Desk(app: Application) : AndroidViewModel(app) {
 
     private fun showPreview(result: String, recovery: Boolean) {
         review = JSONObject(result)
-        accepted =
-            review
-                .getJSONArray("diff")
-                .objects()
-                .filter {
-                    it.optJSONObject("new")?.optJSONObject("proof")?.has("model") != true ||
-                        recovery
-                }
-                .map { it.str("field") }
-                .toSet()
+        accepted = review.initialSelection(recovery)
         restoring = recovery
         reason = ""
         request = UUID.randomUUID().toString()
@@ -387,6 +387,12 @@ class Desk(app: Application) : AndroidViewModel(app) {
         val path = if (modelConsent) "compare?use_model=true" else "compare"
         modelConsent = false
         showPreview(api.call(path, value.payload()), false)
+    }
+
+    fun confirmScope() = runWork {
+        require(review.str("scope_prompt").isNotBlank())
+        val ref = review.str("proposal")
+        showPreview(api.call("compare?scope_proposal=$ref", draft.payload()), false)
     }
 
     fun decide(accept: Boolean) = runWork {

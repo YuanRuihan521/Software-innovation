@@ -36,9 +36,18 @@ fun Review(d: Desk) {
             }
         }
     }
+    if (p.str("outcome").isNotBlank()) Note("处理建议  " + p.str("outcome"))
+    if (p.str("scope_prompt").isNotBlank()) {
+        Note(p.str("scope_prompt"))
+        OutlinedButton({ d.confirmScope() }, enabled = !d.busy) {
+            Text("确认本条适用于我，查看变更")
+        }
+        Note("仅确认本条的适用范围。核对并接受变更后才更新清单。")
+    }
+    if (p.optBoolean("scope_confirmed")) Note("已确认本条适用于我，请核对变更")
     repeat(questions.length()) { Banner(questions.getString(it), red) }
     repeat(warnings.length()) { Note(warnings.getString(it), amber) }
-    if (warnings.length() > 0) Field("裁定理由", d.reason, lines = 2) { d.reason = it }
+    if (warnings.length() > 0 && questions.length() == 0) Field("裁定理由", d.reason, lines = 2) { d.reason = it }
     val retained = p.getJSONObject("snapshot")
     val changed = diff.map { it.str("field") }
     val rows =

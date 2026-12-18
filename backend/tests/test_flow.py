@@ -639,3 +639,152 @@ def test_model_does_not_invent_new_field_from_partial_name(api, model_items):
     )
     p = model_draft(api, "请附上实验记录册。撤销报告格式限制。")
     assert p["questions"] and not p["diff"] and not p["warnings"]
+
+
+def test_scope_confirmation_separate_from_version_write(api, model_items):
+    key = confirm(
+        api, draft(api, text="初稿和终稿请在2027年1月1日24:00前递交。")
+    ).json()["id"]
+    text = "仅对尚未通过的同学重开。选题、初稿和终稿请在2027年1月9日24:00前全部提交。"
+    body = BASE | {"task": key, "text": text, "published": UPDATE["published"]}
+    p = api.post("/compare?use_model=true", json=body).json()
+    assert p["outcome"] == "待澄清" and "尚未通过" in p["scope_prompt"]
+    assert not p["diff"] and p["snapshot"] == api.get("/tasks").json()[0]["snapshot"]
+    assert confirm(api, p, reason="确认适用").status_code == 409
+    path = "/compare?scope_proposal=" + p["proposal"]
+    assert api.post(path, json=body | {"text": text + "交报告。"}).status_code == 409
+    assert (
+        api.post(
+            path, json=body, headers={"Authorization": "Bearer " + "b" * 32}
+        ).status_code
+        == 404
+    )
+    revised = api.post(path, json=body).json()
+    assert revised["scope_confirmed"] and revised["outcome"] == "预览"
+    assert revised["snapshot"]["截止时间"]["value"] == "2027-01-10T00:00+08:00"
+    assert "选题" in revised["snapshot"]
+    assert api.get("/tasks").json()[0]["version"] == 1
+    assert api.post(path, json=body).status_code == 409
+    assert confirm(api, revised).json()["version"] == 2
+    assert api.get(f"/tasks/{key}/history").json()[0]["scope_confirmed"]
+    again = draft(api, task=key, text="仅对尚未通过的同学，补交草图。")
+    assert again["scope_prompt"] and not again["diff"]
+
+
+def test_confirmation_not_reusable_for_conflict_or_newer_version(api):
+    key = confirm(api, draft(api)).json()["id"]
+    for text in (
+        "仅对02班提交视频。",
+        "仅对未通过的同学。截止2027年1月1日。最终收件时间为2027年1月2日。",
+    ):
+        p = draft(api, task=key, text=text)
+        assert not p["scope_prompt"] and p["questions"]
+        assert (
+            api.post(
+                "/compare?scope_proposal=" + p["proposal"],
+                json=BASE | {"task": key, "text": text},
+            ).status_code
+            == 409
+        )
+    body = BASE | {"task": key, "text": "仅对未通过的同学，补交视频。"}
+    p = api.post("/compare", json=body).json()
+    assert p["scope_prompt"]
+    assert confirm(api, draft(api, task=key, **UPDATE)).status_code == 200
+    assert (
+        api.post("/compare?scope_proposal=" + p["proposal"], json=body).status_code
+        == 409
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("2027年1月1日下午3点半收齐。", "2027-01-01T15:30+08:00"),
+        ("提交入口关闭时间为2027年1月1日晚上9点。", "2027-01-01T21:00+08:00"),
+        ("交稿时间为2027-01-01 上午9时15分。", "2027-01-01T09:15+08:00"),
+        ("截止2027年1月1日中午12点半。", "2027-01-01T12:30+08:00"),
+        ("下周五晚上交。", None),
+        ("截止2027年1月1日晚上12点。", None),
+        ("截止2027年1月1日中午2点。", None),
+        ("截止2027年1月1日24点半。", None),
+    ],
+)
+def test_nonstandard_clock(api, text, expected):
+    p = draft(api, text=text)
+    assert p["snapshot"].get("截止时间", {}).get("value") == expected
+    assert bool(p["questions"]) == (expected is None)
+
+
+def test_numeric_requirements_and_dependent_cancellation(api):
+    p = draft(
+        api,
+        text="两套题都在学员空间完成，每套最多提交三次。请拍摄实物样稿，至少覆盖四个角度。请交草图正面和侧面。",
+    )
+    s = p["snapshot"]
+    assert s["单套次数上限"]["value"] == "≤ 3 次"
+    assert s["拍摄角度下限"]["value"] == "≥ 4 个"
+    assert s["草图视角"]["value"] == "正面和侧面"
+    assert s["题目套数"]["value"] == 2
+    assert confirm(api, p, accepted=["拍摄角度下限"]).status_code == 422
+    key = confirm(api, p).json()["id"]
+    cancel = draft(api, task=key, text="不收草图。", published=UPDATE["published"])
+    assert {d["field"] for d in cancel["diff"]} == {"草图", "草图视角"}
+
+
+def test_limit_removal_does_not_cancel_deliverable(api):
+    p = draft(api, text="提交视频，至少30秒，最多5分钟。")
+    key = confirm(api, p).json()["id"]
+    change = draft(
+        api, task=key, text="取消视频时长上限。", published=UPDATE["published"]
+    )
+    s = confirm(api, change).json()["snapshot"]
+    assert set(s) == {"视频", "视频时长下限"}
+    assert s["视频时长下限"]["value"] == "≥ 30 秒"
+
+
+def test_structured_model_bound_rechecks_quantity_and_direction(api, model_items):
+    q = "视频控制在三分钟以内。"
+    model_items.extend(
+        [
+            {"field": "视频时长上限", "value": "三分钟以内", "quote": q},
+            {"field": "视频时长下限", "value": "三分钟以内", "quote": q},
+            {"field": "报告字数下限", "value": "900字以上", "quote": "报告800字以上。"},
+        ]
+    )
+    p = model_draft(api, "提交报告和视频。" + q + "报告800字以上。")
+    assert set(p["snapshot"]) == {"报告", "视频", "视频时长上限"}
+    item = p["snapshot"]["视频时长上限"]
+    assert item["value"] == "≤ 180 秒" and item["proof"]["model"] == "test"
+    assert confirm(api, p).status_code == 422
+    assert confirm(api, p, accepted=["视频", "视频时长上限"]).status_code == 200
+
+
+def test_same_publication_clarifies_but_older_notice_is_blocked(api):
+    key = confirm(api, draft(api)).json()["id"]
+    same = draft(api, task=key, text="提交时间改到2027-01-02 20:00。")
+    assert same["outcome"] == "待澄清" and "同时发布" in same["warnings"][0]
+    assert confirm(api, same).status_code == 409
+    old = draft(
+        api,
+        task=key,
+        text="截止2027-01-03。另交视频。",
+        published="2026-12-01T12:00+08:00",
+    )
+    assert old["outcome"] == "旧通知不覆盖" and not old["diff"]
+    assert confirm(api, old, reason="测试").status_code == 409
+    assert api.get("/tasks").json()[0]["version"] == 1
+
+
+def test_material_details_and_model_ambiguous_bound(api, model_items):
+    p = draft(
+        api,
+        text="请提交含版本历史的代码仓。请附README，写清运行步骤。再附视频链接。阅读心得也收。每个人写两页A4纸。",
+    )
+    s = p["snapshot"]
+    assert not p["questions"]
+    assert s["版本历史"]["value"] == "保留" and s["运行说明"]["value"] == "必写"
+    assert s["视频提交方式"]["value"] == "链接"
+    assert s["心得篇幅"]["value"] == "2 页" and s["心得纸张"]["value"] == "A4"
+    q = "视频三分钟以内，视频五分钟以内。"
+    model_items.append({"field": "视频时长上限", "value": "三分钟以内", "quote": q})
+    assert "视频时长上限" not in model_draft(api, "提交视频。" + q)["snapshot"]

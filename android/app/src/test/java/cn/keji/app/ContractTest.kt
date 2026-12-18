@@ -6,6 +6,20 @@ import org.junit.Test
 
 class ContractTest {
     @Test
+    fun initialSelectionRequiresOptInForModelFields() {
+        val p = JSONObject("""{"diff":[{"field":"视频","new":{"proof":{}}},
+            {"field":"交付物·调研手册","new":{"proof":{"model":"test"}}}]}""")
+        assertEquals(setOf("视频"), p.initialSelection(false))
+        assertEquals(setOf("视频", "交付物·调研手册"), p.initialSelection(true))
+    }
+
+    @Test
+    fun keepLiteralTextAndDisplayNormalizedMidnight() {
+        assertEquals("TXT", "TXT".displayTime())
+        assertEquals("2027-01-01 00:00", "2027-01-01T00:00+08:00".displayTime())
+    }
+
+    @Test
     fun draftRoundTrip() {
         val input = Draft.sample.copy(kind = "PDF 文本", page = "2")
         assertEquals(input, Draft.read(input.save()))
