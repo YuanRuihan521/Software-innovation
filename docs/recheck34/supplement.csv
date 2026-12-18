@@ -1,0 +1,36 @@
+﻿自建补测,旧后端SQLite,新版SQLite,新版PostgreSQL
+test_eligibility[审核未通过的学生],失败,通过,通过
+test_eligibility[未提交者],失败,通过,通过
+test_eligibility[尚未完成作业的同学],失败,通过,通过
+test_eligibility[仅适用于重修生],失败,通过,通过
+test_eligibility[只面向补考学生],失败,通过,通过
+test_eligibility[若你尚未参加一辩],失败,通过,通过
+test_eligibility[只限已获批准的同学],失败,通过,通过
+test_eligibility[未通过审核的同学],失败,通过,通过
+test_format_is_not_a_person[提交报告，格式仅限PDF。],失败,通过,通过
+test_format_is_not_a_person[仅限格式为PDF，提交报告。],通过,通过,通过
+test_format_is_not_a_person[提交报告，文件仅限 PDF。],失败,通过,通过
+test_explicit_deadline[请于12月24日中午12点前交报告。-2026-12-24T12:00+08:00],失败,通过,通过
+test_explicit_deadline[截止时间为2026 年 12 月 24 日 18：30。-2026-12-24T18:30+08:00],失败,通过,通过
+test_explicit_deadline[截止2026年12月24日（星期四）下午三点半。-2026-12-24T15:30+08:00],失败,通过,通过
+test_explicit_deadline[截止本周五晚上8点。-2026-12-18T20:00+08:00],失败,通过,通过
+test_explicit_deadline[请明天中午12点前提交报告。-2026-12-16T12:00+08:00],失败,通过,通过
+test_explicit_deadline[截止2026年12月31日24时。-2027-01-01T00:00+08:00],通过,通过,通过
+test_explicit_deadline[提交截止时间从2026年12月20日18时调整至2026年12月22日20时。-2026-12-22T20:00+08:00],失败,通过,通过
+test_explicit_deadline[作业改至2026年12月28日23:59。-2026-12-28T23:59+08:00],失败,通过,通过
+test_explicit_deadline[截止2026-12-23（周三） 18:00。-2026-12-23T18:00+08:00],失败,通过,通过
+test_uncertain_deadline_does_not_advance[截止12月24日20:00。-None],通过,通过,通过
+test_uncertain_deadline_does_not_advance[明晚8点前提交。-None],失败,通过,通过
+test_uncertain_deadline_does_not_advance[截止2026年12月24日（周三）18时。-2026-12-15T10:00+08:00],通过,通过,通过
+test_uncertain_deadline_does_not_advance[截止2026年12月24日，具体时间另行通知。-2026-12-15T10:00+08:00],失败,通过,通过
+test_uncertain_deadline_does_not_advance[截止2026年12月24日晚上。-2026-12-15T10:00+08:00],通过,通过,通过
+test_uncertain_deadline_does_not_advance[截止2026-12-24 24:01。-2026-12-15T10:00+08:00],通过,通过,通过
+test_uncertain_deadline_does_not_advance[截止2026年12月24日或25日。-2026-12-15T10:00+08:00],失败,通过,通过
+test_uncertain_deadline_does_not_advance[截止2026年12月22日18时或2026年12月23日18时。-2026-12-15T10:00+08:00],通过,通过,通过
+test_uncertain_deadline_does_not_advance[截止2026年12月24日美东时间13:30。-2026-12-15T10:00+08:00],通过,通过,通过
+test_uncertain_deadline_does_not_advance[可申请延期至2026年12月26日18时。-2026-12-15T10:00+08:00],失败,通过,通过
+test_uncertain_deadline_does_not_advance[例如可延至2026年12月26日18时。-2026-12-15T10:00+08:00],失败,通过,通过
+test_two_drawing_versions_retain_only_dwg,失败,通过,通过
+test_header_not_obligation_and_stale_size,失败,通过,通过
+test_packaged_public_demos[0-dates0],失败,通过,通过
+test_packaged_public_demos[1-dates1],失败,通过,通过

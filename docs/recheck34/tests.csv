@@ -1,0 +1,254 @@
+﻿环境,用例,结果
+SQLite,test_flow,通过
+SQLite,test_concurrent,通过
+SQLite,test_same_request,通过
+SQLite,test_isolation,通过
+SQLite,test_dates_and_conflict,通过
+SQLite,test_conflicting_deadlines_require_clarification,通过
+SQLite,test_conditional_notice_scope_requires_confirmation,通过
+SQLite,test_reject,通过
+SQLite,test_scope_in_text_and_orphan_clauses,通过
+SQLite,test_screenshot_notice,通过
+SQLite,test_plan,通过
+SQLite,test_core_records_are_private_versioned_and_deleted,通过
+SQLite,test_matching_requires_clear_winner,通过
+SQLite,test_model_is_skipped_when_rules_find_conflict,通过
+SQLite,test_per_change_review,通过
+SQLite,test_team,通过
+SQLite,test_model[good],通过
+SQLite,test_model[timeout],通过
+SQLite,test_model[bad],通过
+SQLite,test_extended_deadlines[系统于2027年12月31日24:00关闭。-2028-01-01T00:00+08:00],通过
+SQLite,test_extended_deadlines[改成2028年2月29日中午12点截稿。-2028-02-29T12:00+08:00],通过
+SQLite,test_extended_deadlines[2027年2月28日17:05前打包交。-2027-02-28T17:05+08:00],通过
+SQLite,test_extended_deadlines[2027-01-06 08:00收齐。-2027-01-06T08:00+08:00],通过
+SQLite,test_extended_deadlines[2027年1月6日8点收。-2027-01-06T08:00+08:00],通过
+SQLite,test_unclear_time_excludes_candidate[截止2027-01-01 24:01。],通过
+SQLite,test_unclear_time_excludes_candidate[截止2027-01-01 20:30或21:30。],通过
+SQLite,test_unclear_time_excludes_candidate[延至2027年1月2日，时刻另定。],通过
+SQLite,test_unclear_time_excludes_candidate[截止9999-12-31 24:00。],通过
+SQLite,test_unclear_time_excludes_candidate[截止2027-01-03。最迟2027-01-04收稿。],通过
+SQLite,test_unclear_time_excludes_candidate[截止2027-01-01 12:3。],通过
+SQLite,test_unclear_time_excludes_candidate[截止2027-01-01 24:00。最终收件时间为2027-01-02 01:00。],通过
+SQLite,test_scope_and_forwarded_updates,通过
+SQLite,test_limits_cancellation_and_partial_review,通过
+SQLite,test_relax_and_cancel_specific_items,通过
+SQLite,test_old_paper_size_cannot_overwrite_without_review,通过
+SQLite,test_model_new_fields_evidence_and_consent,通过
+SQLite,test_model_relaxation_and_rejected_fabrications,通过
+SQLite,test_model_conflict_cannot_be_confirmed,通过
+SQLite,test_skip_model_on_scope_and_mixed_deadline_conflicts,通过
+SQLite,test_mixed_obligations_and_no_unintended_cancellation,通过
+SQLite,test_model_does_not_invent_new_field_from_partial_name,通过
+SQLite,test_scope_confirmation_separate_from_version_write,通过
+SQLite,test_confirmation_not_reusable_for_conflict_or_newer_version,通过
+SQLite,test_nonstandard_clock[2027年1月1日下午3点半收齐。-2027-01-01T15:30+08:00],通过
+SQLite,test_nonstandard_clock[提交入口关闭时间为2027年1月1日晚上9点。-2027-01-01T21:00+08:00],通过
+SQLite,test_nonstandard_clock[交稿时间为2027-01-01 上午9时15分。-2027-01-01T09:15+08:00],通过
+SQLite,test_nonstandard_clock[截止2027年1月1日中午12点半。-2027-01-01T12:30+08:00],通过
+SQLite,test_nonstandard_clock[下周五晚上交。-None],通过
+SQLite,test_nonstandard_clock[截止2027年1月1日晚上12点。-None],通过
+SQLite,test_nonstandard_clock[截止2027年1月1日中午2点。-None],通过
+SQLite,test_nonstandard_clock[截止2027年1月1日24点半。-None],通过
+SQLite,test_numeric_requirements_and_dependent_cancellation,通过
+SQLite,test_limit_removal_does_not_cancel_deliverable,通过
+SQLite,test_structured_model_bound_rechecks_quantity_and_direction,通过
+SQLite,test_same_publication_clarifies_but_older_notice_is_blocked,通过
+SQLite,test_material_details_and_model_ambiguous_bound,通过
+SQLite,test_review_document_details_create_neutral_candidates,通过
+SQLite,test_review_preserves_existing_and_explicit_document_choices[报告字数不少于1500字],通过
+SQLite,test_review_preserves_existing_and_explicit_document_choices[报告正文至少1500字],通过
+SQLite,test_review_deselect_orphan_and_keep_valid_change,通过
+SQLite,test_review_partial_bounds_and_cancelled_children,通过
+SQLite,test_review_initial_report_limit_preserves_mandatory_report,通过
+SQLite,test_pending_extension_updates_cached_sheet_not_task,通过
+SQLite,test_extension_ignores_wrong_scope_older_or_rejected_notices,通过
+SQLite,test_public_destination_and_subject_survive_deadline_update,通过
+SQLite,test_distinct_obligation_and_word_count_evidence,通过
+SQLite,test_details_in_preview_history_and_member_sheet[每组交一份最终视频及单独的 TXT 成员清单。-expected0],通过
+SQLite,test_details_in_preview_history_and_member_sheet[再附演示视频链接，视频最多三分钟。-expected1],通过
+SQLite,test_details_in_preview_history_and_member_sheet[上传电子实习报告和盖章反馈表，在线填写实习周记。-expected2],通过
+SQLite,test_details_in_preview_history_and_member_sheet[交完整问卷和抽样方案。-expected3],通过
+SQLite,test_details_in_preview_history_and_member_sheet[在同一条新闻内加上现场视频，30秒起。-expected4],通过
+SQLite,test_details_in_preview_history_and_member_sheet[交硬度实验报告和压痕测量表。-expected5],通过
+SQLite,test_details_in_preview_history_and_member_sheet[提交纸质实验报告，附盖章的原始数据页。-expected6],通过
+SQLite,test_details_in_preview_history_and_member_sheet[再附一张手绘走访路线图，拍清楚放在日志末页。-expected7],通过
+SQLite,test_details_in_preview_history_and_member_sheet[交阶段报告、骨架代码和两组完整对话记录。-expected8],通过
+SQLite,test_details_in_preview_history_and_member_sheet[交方差分析报告和统计输出。-expected9],通过
+SQLite,test_details_in_preview_history_and_member_sheet[提交导出的音频和站点客流图。-expected10],通过
+SQLite,test_qualified_item_cancellation_removes_details,通过
+SQLite,test_no_positive_detail_for_negated_qualifiers,通过
+SQLite,test_survey_report_type_cites_heading_and_body,通过
+SQLite,test_eligibility[审核未通过的学生],通过
+SQLite,test_eligibility[未提交者],通过
+SQLite,test_eligibility[尚未完成作业的同学],通过
+SQLite,test_eligibility[仅适用于重修生],通过
+SQLite,test_eligibility[只面向补考学生],通过
+SQLite,test_eligibility[若你尚未参加一辩],通过
+SQLite,test_eligibility[只限已获批准的同学],通过
+SQLite,test_eligibility[未通过审核的同学],通过
+SQLite,test_format_is_not_a_person[提交报告，格式仅限PDF。],通过
+SQLite,test_format_is_not_a_person[仅限格式为PDF，提交报告。],通过
+SQLite,test_format_is_not_a_person[提交报告，文件仅限 PDF。],通过
+SQLite,test_explicit_deadline[请于12月24日中午12点前交报告。-2026-12-24T12:00+08:00],通过
+SQLite,test_explicit_deadline[截止时间为2026 年 12 月 24 日 18：30。-2026-12-24T18:30+08:00],通过
+SQLite,test_explicit_deadline[截止2026年12月24日（星期四）下午三点半。-2026-12-24T15:30+08:00],通过
+SQLite,test_explicit_deadline[截止本周五晚上8点。-2026-12-18T20:00+08:00],通过
+SQLite,test_explicit_deadline[请明天中午12点前提交报告。-2026-12-16T12:00+08:00],通过
+SQLite,test_explicit_deadline[截止2026年12月31日24时。-2027-01-01T00:00+08:00],通过
+SQLite,test_explicit_deadline[提交截止时间从2026年12月20日18时调整至2026年12月22日20时。-2026-12-22T20:00+08:00],通过
+SQLite,test_explicit_deadline[作业改至2026年12月28日23:59。-2026-12-28T23:59+08:00],通过
+SQLite,test_explicit_deadline[截止2026-12-23（周三） 18:00。-2026-12-23T18:00+08:00],通过
+SQLite,test_uncertain_deadline_does_not_advance[截止12月24日20:00。-None],通过
+SQLite,test_uncertain_deadline_does_not_advance[明晚8点前提交。-None],通过
+SQLite,test_uncertain_deadline_does_not_advance[截止2026年12月24日（周三）18时。-2026-12-15T10:00+08:00],通过
+SQLite,test_uncertain_deadline_does_not_advance[截止2026年12月24日，具体时间另行通知。-2026-12-15T10:00+08:00],通过
+SQLite,test_uncertain_deadline_does_not_advance[截止2026年12月24日晚上。-2026-12-15T10:00+08:00],通过
+SQLite,test_uncertain_deadline_does_not_advance[截止2026-12-24 24:01。-2026-12-15T10:00+08:00],通过
+SQLite,test_uncertain_deadline_does_not_advance[截止2026年12月24日或25日。-2026-12-15T10:00+08:00],通过
+SQLite,test_uncertain_deadline_does_not_advance[截止2026年12月22日18时或2026年12月23日18时。-2026-12-15T10:00+08:00],通过
+SQLite,test_uncertain_deadline_does_not_advance[截止2026年12月24日美东时间13:30。-2026-12-15T10:00+08:00],通过
+SQLite,test_uncertain_deadline_does_not_advance[可申请延期至2026年12月26日18时。-2026-12-15T10:00+08:00],通过
+SQLite,test_uncertain_deadline_does_not_advance[例如可延至2026年12月26日18时。-2026-12-15T10:00+08:00],通过
+SQLite,test_two_drawing_versions_retain_only_dwg,通过
+SQLite,test_header_not_obligation_and_stale_size,通过
+SQLite,test_packaged_public_demos[0-dates0],通过
+SQLite,test_packaged_public_demos[1-dates1],通过
+PostgreSQL,test_flow,通过
+PostgreSQL,test_concurrent,通过
+PostgreSQL,test_same_request,通过
+PostgreSQL,test_isolation,通过
+PostgreSQL,test_dates_and_conflict,通过
+PostgreSQL,test_conflicting_deadlines_require_clarification,通过
+PostgreSQL,test_conditional_notice_scope_requires_confirmation,通过
+PostgreSQL,test_reject,通过
+PostgreSQL,test_scope_in_text_and_orphan_clauses,通过
+PostgreSQL,test_screenshot_notice,通过
+PostgreSQL,test_plan,通过
+PostgreSQL,test_core_records_are_private_versioned_and_deleted,通过
+PostgreSQL,test_matching_requires_clear_winner,通过
+PostgreSQL,test_model_is_skipped_when_rules_find_conflict,通过
+PostgreSQL,test_per_change_review,通过
+PostgreSQL,test_team,通过
+PostgreSQL,test_model[good],通过
+PostgreSQL,test_model[timeout],通过
+PostgreSQL,test_model[bad],通过
+PostgreSQL,test_extended_deadlines[系统于2027年12月31日24:00关闭。-2028-01-01T00:00+08:00],通过
+PostgreSQL,test_extended_deadlines[改成2028年2月29日中午12点截稿。-2028-02-29T12:00+08:00],通过
+PostgreSQL,test_extended_deadlines[2027年2月28日17:05前打包交。-2027-02-28T17:05+08:00],通过
+PostgreSQL,test_extended_deadlines[2027-01-06 08:00收齐。-2027-01-06T08:00+08:00],通过
+PostgreSQL,test_extended_deadlines[2027年1月6日8点收。-2027-01-06T08:00+08:00],通过
+PostgreSQL,test_unclear_time_excludes_candidate[截止2027-01-01 24:01。],通过
+PostgreSQL,test_unclear_time_excludes_candidate[截止2027-01-01 20:30或21:30。],通过
+PostgreSQL,test_unclear_time_excludes_candidate[延至2027年1月2日，时刻另定。],通过
+PostgreSQL,test_unclear_time_excludes_candidate[截止9999-12-31 24:00。],通过
+PostgreSQL,test_unclear_time_excludes_candidate[截止2027-01-03。最迟2027-01-04收稿。],通过
+PostgreSQL,test_unclear_time_excludes_candidate[截止2027-01-01 12:3。],通过
+PostgreSQL,test_unclear_time_excludes_candidate[截止2027-01-01 24:00。最终收件时间为2027-01-02 01:00。],通过
+PostgreSQL,test_scope_and_forwarded_updates,通过
+PostgreSQL,test_limits_cancellation_and_partial_review,通过
+PostgreSQL,test_relax_and_cancel_specific_items,通过
+PostgreSQL,test_old_paper_size_cannot_overwrite_without_review,通过
+PostgreSQL,test_model_new_fields_evidence_and_consent,通过
+PostgreSQL,test_model_relaxation_and_rejected_fabrications,通过
+PostgreSQL,test_model_conflict_cannot_be_confirmed,通过
+PostgreSQL,test_skip_model_on_scope_and_mixed_deadline_conflicts,通过
+PostgreSQL,test_mixed_obligations_and_no_unintended_cancellation,通过
+PostgreSQL,test_model_does_not_invent_new_field_from_partial_name,通过
+PostgreSQL,test_scope_confirmation_separate_from_version_write,通过
+PostgreSQL,test_confirmation_not_reusable_for_conflict_or_newer_version,通过
+PostgreSQL,test_nonstandard_clock[2027年1月1日下午3点半收齐。-2027-01-01T15:30+08:00],通过
+PostgreSQL,test_nonstandard_clock[提交入口关闭时间为2027年1月1日晚上9点。-2027-01-01T21:00+08:00],通过
+PostgreSQL,test_nonstandard_clock[交稿时间为2027-01-01 上午9时15分。-2027-01-01T09:15+08:00],通过
+PostgreSQL,test_nonstandard_clock[截止2027年1月1日中午12点半。-2027-01-01T12:30+08:00],通过
+PostgreSQL,test_nonstandard_clock[下周五晚上交。-None],通过
+PostgreSQL,test_nonstandard_clock[截止2027年1月1日晚上12点。-None],通过
+PostgreSQL,test_nonstandard_clock[截止2027年1月1日中午2点。-None],通过
+PostgreSQL,test_nonstandard_clock[截止2027年1月1日24点半。-None],通过
+PostgreSQL,test_numeric_requirements_and_dependent_cancellation,通过
+PostgreSQL,test_limit_removal_does_not_cancel_deliverable,通过
+PostgreSQL,test_structured_model_bound_rechecks_quantity_and_direction,通过
+PostgreSQL,test_same_publication_clarifies_but_older_notice_is_blocked,通过
+PostgreSQL,test_material_details_and_model_ambiguous_bound,通过
+PostgreSQL,test_review_document_details_create_neutral_candidates,通过
+PostgreSQL,test_review_preserves_existing_and_explicit_document_choices[报告字数不少于1500字],通过
+PostgreSQL,test_review_preserves_existing_and_explicit_document_choices[报告正文至少1500字],通过
+PostgreSQL,test_review_deselect_orphan_and_keep_valid_change,通过
+PostgreSQL,test_review_partial_bounds_and_cancelled_children,通过
+PostgreSQL,test_review_initial_report_limit_preserves_mandatory_report,通过
+PostgreSQL,test_pending_extension_updates_cached_sheet_not_task,通过
+PostgreSQL,test_extension_ignores_wrong_scope_older_or_rejected_notices,通过
+PostgreSQL,test_public_destination_and_subject_survive_deadline_update,通过
+PostgreSQL,test_distinct_obligation_and_word_count_evidence,通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[每组交一份最终视频及单独的 TXT 成员清单。-expected0],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[再附演示视频链接，视频最多三分钟。-expected1],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[上传电子实习报告和盖章反馈表，在线填写实习周记。-expected2],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[交完整问卷和抽样方案。-expected3],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[在同一条新闻内加上现场视频，30秒起。-expected4],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[交硬度实验报告和压痕测量表。-expected5],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[提交纸质实验报告，附盖章的原始数据页。-expected6],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[再附一张手绘走访路线图，拍清楚放在日志末页。-expected7],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[交阶段报告、骨架代码和两组完整对话记录。-expected8],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[交方差分析报告和统计输出。-expected9],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[提交导出的音频和站点客流图。-expected10],通过
+PostgreSQL,test_qualified_item_cancellation_removes_details,通过
+PostgreSQL,test_no_positive_detail_for_negated_qualifiers,通过
+PostgreSQL,test_survey_report_type_cites_heading_and_body,通过
+PostgreSQL,test_eligibility[审核未通过的学生],通过
+PostgreSQL,test_eligibility[未提交者],通过
+PostgreSQL,test_eligibility[尚未完成作业的同学],通过
+PostgreSQL,test_eligibility[仅适用于重修生],通过
+PostgreSQL,test_eligibility[只面向补考学生],通过
+PostgreSQL,test_eligibility[若你尚未参加一辩],通过
+PostgreSQL,test_eligibility[只限已获批准的同学],通过
+PostgreSQL,test_eligibility[未通过审核的同学],通过
+PostgreSQL,test_format_is_not_a_person[提交报告，格式仅限PDF。],通过
+PostgreSQL,test_format_is_not_a_person[仅限格式为PDF，提交报告。],通过
+PostgreSQL,test_format_is_not_a_person[提交报告，文件仅限 PDF。],通过
+PostgreSQL,test_explicit_deadline[请于12月24日中午12点前交报告。-2026-12-24T12:00+08:00],通过
+PostgreSQL,test_explicit_deadline[截止时间为2026 年 12 月 24 日 18：30。-2026-12-24T18:30+08:00],通过
+PostgreSQL,test_explicit_deadline[截止2026年12月24日（星期四）下午三点半。-2026-12-24T15:30+08:00],通过
+PostgreSQL,test_explicit_deadline[截止本周五晚上8点。-2026-12-18T20:00+08:00],通过
+PostgreSQL,test_explicit_deadline[请明天中午12点前提交报告。-2026-12-16T12:00+08:00],通过
+PostgreSQL,test_explicit_deadline[截止2026年12月31日24时。-2027-01-01T00:00+08:00],通过
+PostgreSQL,test_explicit_deadline[提交截止时间从2026年12月20日18时调整至2026年12月22日20时。-2026-12-22T20:00+08:00],通过
+PostgreSQL,test_explicit_deadline[作业改至2026年12月28日23:59。-2026-12-28T23:59+08:00],通过
+PostgreSQL,test_explicit_deadline[截止2026-12-23（周三） 18:00。-2026-12-23T18:00+08:00],通过
+PostgreSQL,test_uncertain_deadline_does_not_advance[截止12月24日20:00。-None],通过
+PostgreSQL,test_uncertain_deadline_does_not_advance[明晚8点前提交。-None],通过
+PostgreSQL,test_uncertain_deadline_does_not_advance[截止2026年12月24日（周三）18时。-2026-12-15T10:00+08:00],通过
+PostgreSQL,test_uncertain_deadline_does_not_advance[截止2026年12月24日，具体时间另行通知。-2026-12-15T10:00+08:00],通过
+PostgreSQL,test_uncertain_deadline_does_not_advance[截止2026年12月24日晚上。-2026-12-15T10:00+08:00],通过
+PostgreSQL,test_uncertain_deadline_does_not_advance[截止2026-12-24 24:01。-2026-12-15T10:00+08:00],通过
+PostgreSQL,test_uncertain_deadline_does_not_advance[截止2026年12月24日或25日。-2026-12-15T10:00+08:00],通过
+PostgreSQL,test_uncertain_deadline_does_not_advance[截止2026年12月22日18时或2026年12月23日18时。-2026-12-15T10:00+08:00],通过
+PostgreSQL,test_uncertain_deadline_does_not_advance[截止2026年12月24日美东时间13:30。-2026-12-15T10:00+08:00],通过
+PostgreSQL,test_uncertain_deadline_does_not_advance[可申请延期至2026年12月26日18时。-2026-12-15T10:00+08:00],通过
+PostgreSQL,test_uncertain_deadline_does_not_advance[例如可延至2026年12月26日18时。-2026-12-15T10:00+08:00],通过
+PostgreSQL,test_two_drawing_versions_retain_only_dwg,通过
+PostgreSQL,test_header_not_obligation_and_stale_size,通过
+PostgreSQL,test_packaged_public_demos[0-dates0],通过
+PostgreSQL,test_packaged_public_demos[1-dates1],通过
+Android JVM,screenshotRowsUseUnicodeCodePointOffsets,通过
+Android JVM,previewUsesLocalTimeAndDependencies,通过
+Android JVM,draftRoundTrip,通过
+Android JVM,versionedInviteExcludesPrivateData,通过
+Android JVM,repeatedEvidenceUsesUnicodeOffsets,通过
+Android JVM,keepLiteralTextAndDisplayNormalizedMidnight,通过
+Android JVM,sanitizedExport,通过
+Android JVM,delayedSheetLabelsThePreviousClockWithoutInventingANewOne,通过
+Android JVM,cropStaysInsideImage,通过
+Android JVM,initialSelectionRequiresOptInForModelFields,通过
+Android JVM,bundledNoticesUseOrdinaryDraftsAndStayInTheirSeries,通过
+Android JVM,rejectedUpperBoundCanConflictWithNewMinimum,通过
+Android JVM,orphanCanBeDeclinedWithoutBlockingOtherChanges,通过
+Android JVM,rejectedCancellationRestoresOldChild,通过
+Android JVM,scopeTakesPriorityOverEmptySelection,通过
+Android JVM,warningsRequireNonBlankReasonIncludingRestores,通过
+Android JVM,deadlineStillBlocksWithReasonAndAllAccepted,通过
+Android JVM,acceptsCompleteSelectionAndRechecksEveryToggle,通过
+Android JVM,stableWorkspacePerOriginAndNoRedirects,通过
+Android JVM,rejectsMalformedRootsAndSecrets,通过
+Android JVM,allowsAllPrivateRangesAndEmulatorBridge,通过
+Android JVM,rejectsPublicCleartextAndAmbiguousAddresses,通过
+Android JVM,defaultKeepsOriginalWorkspace,通过
