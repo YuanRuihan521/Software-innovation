@@ -1,6 +1,5 @@
 <network-security-config>
-    <domain-config cleartextTrafficPermitted="true">
-        <domain>127.0.0.1</domain>
-        <domain>10.0.2.2</domain>
-    </domain-config>
+    <!-- Debug only. Domain rules cannot express CIDR ranges. ServerAddress checks
+         private IPv4 literals before opening connections and disables redirects. -->
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

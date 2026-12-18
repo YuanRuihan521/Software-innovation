@@ -10,8 +10,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeParseException
@@ -120,11 +118,11 @@ data class Draft(
     }
 }
 
-private class Api(context: Context) {
+private class Api(context: Context, private val server: ServerAddress) {
     private val prefs = context.getSharedPreferences("device", Context.MODE_PRIVATE)
-    private val identity =
-        prefs.getString("id", null)
-            ?: UUID.randomUUID().toString().also { prefs.edit().putString("id", it).apply() }
+    private val identityKey = "id" + server.namespace
+    private val identity = prefs.getString(identityKey, null)
+        ?: UUID.randomUUID().toString().also { prefs.edit().putString(identityKey, it).apply() }
 
     suspend fun call(
         path: String,
@@ -132,11 +130,8 @@ private class Api(context: Context) {
         verb: String = if (data == null) "GET" else "POST",
     ): String =
         withContext(Dispatchers.IO) {
-            val conn = URL("http://127.0.0.1:8000/$path").openConnection() as HttpURLConnection
+            val conn = server.open(path)
             try {
-                conn.connectTimeout = 4000
-                conn.readTimeout = 12000
-                conn.instanceFollowRedirects = false
                 conn.requestMethod = verb
                 conn.setRequestProperty("Authorization", "Bearer $identity")
                 if (data != null) {
@@ -172,9 +167,9 @@ enum class Screen {
     Team,
 }
 
-class Desk(app: Application) : AndroidViewModel(app) {
-    private val cache = app.getSharedPreferences("desk", Context.MODE_PRIVATE)
-    private val api = Api(app)
+class Desk(app: Application, val server: ServerAddress) : AndroidViewModel(app) {
+    private val cache = app.getSharedPreferences("desk" + server.namespace, Context.MODE_PRIVATE)
+    private val api = Api(app, server)
     var draft by mutableStateOf(Draft.read(JSONObject(cache.getString("draft", "{}")!!)))
         private set
 
@@ -204,18 +199,14 @@ class Desk(app: Application) : AndroidViewModel(app) {
     var teamFrom = Screen.List
     var sheet by mutableStateOf(JSONObject())
     var sheetDialog by mutableStateOf(false)
-    private val evidenceDir = File(app.filesDir, "evidence")
-    private val draftDir = File(app.filesDir, "pending")
+    private val evidenceDir = File(app.filesDir, "evidence" + server.namespace)
+    private val draftDir = File(app.filesDir, "pending" + server.namespace)
     private var draftProof: LocalProof? = null
     var free by mutableStateOf("")
     var locked by mutableStateOf("")
     var jobs by mutableStateOf("")
     var limit by mutableStateOf("")
     var editingPlan by mutableStateOf(true)
-
-    init {
-        refresh()
-    }
 
     fun edit(value: Draft) {
         if (value.text != draft.text || value.kind != draft.kind || value == Draft()) {
@@ -262,7 +253,7 @@ class Desk(app: Application) : AndroidViewModel(app) {
                 else throw e
             } catch (_: IOException) {
                 online = false
-                message = "连接中断，草稿已保留。请检查后端与 adb reverse，再刷新核对。"
+                message = "连接中断，草稿已保留。请在首页检查服务器地址、网络和后端服务。"
             } catch (_: DateTimeParseException) {
                 message = "请使用北京时间，如 2026-12-22 18:00"
             } catch (e: Exception) {

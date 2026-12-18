@@ -47,14 +47,34 @@ class MainActivity : ComponentActivity() {
                         secondaryContainer = pale,
                     )
             ) {
-                Workspace()
+                val settings = remember { getSharedPreferences("server", MODE_PRIVATE) }
+                var server by remember {
+                    mutableStateOf(ServerAddress.saved(settings.getString("address", null)))
+                }
+                key(server.url) {
+                    val desk = viewModel<Desk>(key = server.url) { Desk(application, server) }
+                    LaunchedEffect(desk) { desk.refresh() }
+                    Workspace(desk) { next ->
+                        settings.edit().putString("address", next.url).apply()
+                        desk.online = false
+                        desk.message = ""
+                        if (next.url == server.url) desk.refresh() else server = next
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Workspace(d: Desk = viewModel()) {
+private fun Workspace(d: Desk, changeServer: (ServerAddress) -> Unit) {
+    var showServer by rememberSaveable { mutableStateOf(false) }
+    if (showServer) {
+        ServerDialog(d.server, d.busy, { showServer = false }) {
+            showServer = false
+            changeServer(it)
+        }
+    }
     val home = d.screen == Screen.List
     BackHandler(!home) { if (!d.busy) d.back() }
     Scaffold(containerColor = paper) { padding ->
@@ -102,11 +122,12 @@ private fun Workspace(d: Desk = viewModel()) {
                         }
                     else -> Note(if (d.online) "已连接" else "本机缓存")
                 }
-                if (home)
+                if (home) {
+                    TextButton({ showServer = true }) { Text("服务器地址") }
                     IconButton(onClick = d::refresh, enabled = !d.busy) {
                         Icon(Icons.Default.Refresh, "刷新", tint = teal)
                     }
-                else Spacer(Modifier.width(12.dp))
+                } else Spacer(Modifier.width(12.dp))
             }
             HorizontalDivider(color = Color(0xFFE2E8EB))
             if (d.busy) LinearProgressIndicator(full)
