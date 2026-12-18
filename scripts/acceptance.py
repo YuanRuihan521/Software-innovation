@@ -101,6 +101,41 @@ class Acceptance:
                 self.check(
                     "引文", key, version, f"{field} 第2页 [{start},{end})", [field]
                 )
+        if name == "D26":
+            fields = {"DWG电子图", "截止时间"}
+            if step == "N01":
+                fields.add("A3纸图")
+                for item in snapshot.values():
+                    evidence = item["proof"]
+                    assert evidence["page"] == 2 and evidence["source"] == p["source"]
+                    assert (evidence["start"], evidence["end"]) == (17, 59)
+            else:
+                assert [(x["field"], x["action"]) for x in p["diff"]] == [
+                    ("A3纸图", "取消")
+                ]
+                original = client.get(f"/tasks/{p['task']}/history").json()[1][
+                    "snapshot"
+                ]
+                assert all(snapshot[k] == original[k] for k in fields)
+            assert set(snapshot) == fields and snapshot["DWG电子图"]["value"] == "必交"
+            assert snapshot["截止时间"]["value"] == "2026-12-19T08:30+08:00"
+            self.check("图纸", key, version, "、".join(sorted(fields)), ["DWG电子图"])
+        if name == "D28":
+            for field in ("客流图", "客流图范围"):
+                proof = snapshot[field]["proof"]
+                assert proof["page"] == 2 and (proof["start"], proof["end"]) == (17, 50)
+                assert "前交站点客流图和图例" in proof["quote"]
+                if step == "N01":
+                    assert proof["source"] == p["source"]
+            if step == "N02":
+                assert [x["field"] for x in p["diff"]] == ["幅面"]
+            if step == "N03":
+                assert p["outcome"] == "旧通知不覆盖" and not p["diff"]
+            size = snapshot["幅面"]["value"]
+            assert size == ("A4" if step == "N01" else "A2")
+            self.check(
+                "图件", key, version, f"站点客流图 第2页 [17,50) · 幅面 {size}", [size]
+            )
         if step != group["materials"][-1][
             "id"
         ] or name not in PERSONAL.keys() | TEAM.keys() | {"D10"}:
@@ -164,5 +199,7 @@ class Acceptance:
             writer.writerow(["检查", "组号", "材料", "生效版本", "结果", "核对内容"])
             writer.writerows(self.results)
         failed = [row[:5] for row in self.results if row[4] != "通过"]
-        assert len(self.results) == 38 and not failed, (len(self.results), failed)
-        print("清单 10/10，组内 10/10，扩展组内 7/7，追问 8/8，引文 2/2，附加 1/1")
+        assert len(self.results) == 43 and not failed, (len(self.results), failed)
+        print(
+            "清单 10/10，组内 10/10，扩展组内 7/7，追问 8/8，引文 2/2，附加 1/1，图纸和图件 5/5"
+        )

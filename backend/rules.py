@@ -11,6 +11,7 @@ from .clauses import (
     clauses,
     constraints,
     details,
+    drawing_versions,
     number,
     requirement,
 )
@@ -22,7 +23,15 @@ RECOMMEND_MARGIN = 0.15
 
 
 CONDITIONAL = re.compile(
-    r"仅限(?!格式)|仅对|尚未通过|未通过的同学|未完成的同学|未提交的同学"
+    r"(?:仅|只)(?:适用于|针对|面向|开放给|对|供)|"
+    r"(?:仅限|只限|仅允许|只允许)(?!\s*(?:格式|文件|类型|大小|附件|字数|时长|提交格式|PDF|JPG|JPEG|PNG|DOCX))|"
+    r"(?:尚未通过|未参加一辩|未通过审核|审核未通过)|"
+    r"(?:尚未|还未|未|没有|已)(?:通过|完成|提交|交齐|交|上交|参加|获批|获准|报名|达标|及格|过审)"
+    r"[^，。！？；\n]{0,14}?(?:同学|学生|学员|人员|小组|者)|"
+    r"(?:若|如果|如你|如有|凡是|凡)[^，。！？；\n]{0,16}(?:未|已|没有|符合|满足)|"
+    r"(?:限于|适用对象[：:]|适用范围[：:]|面向)(?:未|已|补考|重修|延期)|"
+    r"(?:补考|重修)(?:生|同学|学生|学员)",
+    re.IGNORECASE,
 )
 SCOPE_QUESTION = "通知包含条件性适用范围，请确认该条件是否适用于你"
 
@@ -62,6 +71,13 @@ def scope_questions(source):
     return questions
 
 
+def is_heading(quote):
+    return (
+        re.fullmatch(r"[^\n·]{1,80}?\s+\d{1,3}\s*班\s*·\s*[^。！？；\n]+", quote)
+        is not None
+    )
+
+
 def proofs(source, source_id):
     for line in re.finditer(r"[^。！？；\n]+[。！？；]?", source.text):
         quote = line.group().strip()
@@ -88,6 +104,10 @@ def extract(source, source_id):
     for proof in proofs(source, source_id):
         quote = proof["quote"]
         previous_quote = previous_proof["quote"] if previous_proof else ""
+        # A course heading can qualify the body, but cannot itself require submission.
+        if is_heading(quote):
+            previous_proof = proof
+            continue
 
         def add(field, value, action="设置", proof=proof):
             candidate = {
@@ -121,8 +141,15 @@ def extract(source, source_id):
             changes.pop("截止时间", None)
             ambiguous_fields.add("截止时间")
             questions.append(str(exc))
+        drawings = drawing_versions(quote)
         for clause in clauses(quote):
             for key, token in ITEMS.items():
+                if (
+                    drawings
+                    and key == "图纸"
+                    and re.search(r"交\s*(?:两|2)种版本", clause)
+                ):
+                    continue
                 evidence = requirement(clause, token)
                 if evidence:
                     add(key, *evidence)
@@ -139,12 +166,8 @@ def extract(source, source_id):
                     add("报告份数", n)
                 except ValueError:
                     questions.append("请核对报告份数")
-        if "交两种版本" in quote and not re.search(
-            r"无需|不用|不再|取消|不必|禁止|不交|[?？]", quote
-        ):
-            for field in ("DWG电子图", "A3纸图"):
-                if re.search(ITEMS[field], quote, re.IGNORECASE):
-                    add(field, "必交")
+        for field in drawings:
+            add(field, "必交")
         try:
             constraints(quote, add, previous_quote)
         except ValueError as exc:

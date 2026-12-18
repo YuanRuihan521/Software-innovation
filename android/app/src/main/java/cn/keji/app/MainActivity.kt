@@ -236,6 +236,7 @@ private fun Home(d: Desk) {
         }
     }
     ImportTeam(d)
+    if (!hasDraft) PublicDemos(d)
     if (d.tasks.isEmpty()) {
         Panel {
             Note("快速体验   /   合成示例", teal)

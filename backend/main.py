@@ -93,7 +93,7 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="课迹", version="0.3.2", lifespan=lifespan)
+app = FastAPI(title="课迹", version="0.3.4", lifespan=lifespan)
 
 
 def owned(db, model, key, user):
@@ -197,7 +197,7 @@ def analyze(
     elif questions:
         outcome = "待澄清"
         if questions == [SCOPE_QUESTION] and diff and not duplicate and not timing:
-            scope_prompt = next(
+            scope_prompt = "\n".join(
                 line.strip()
                 for line in notice.text.splitlines()
                 if CONDITIONAL.search(line)

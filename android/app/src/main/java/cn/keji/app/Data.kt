@@ -170,6 +170,7 @@ enum class Screen {
 class Desk(app: Application, val server: ServerAddress) : AndroidViewModel(app) {
     private val cache = app.getSharedPreferences("desk" + server.namespace, Context.MODE_PRIVATE)
     private val api = Api(app, server)
+    val demos = app.assets.open("demos.json").bufferedReader().use { readDemos(it.readText()) }
     var draft by mutableStateOf(Draft.read(JSONObject(cache.getString("draft", "{}")!!)))
         private set
 

@@ -115,7 +115,9 @@ fun Review(d: Desk) {
             }
         }
     }
-    OutlinedButton({ d.decide(false) }, full, enabled = !d.busy) { Text("拒绝本次变更") }
+    OutlinedButton({ d.decide(false) }, full, enabled = !d.busy) {
+        Text(if (p.str("scope_prompt").isNotBlank()) "本条不适用于我，保留原版" else "拒绝本次变更")
+    }
 }
 
 fun quoteRange(text: String, proof: JSONObject): IntRange? {

@@ -31,6 +31,14 @@ fun Detail(d: Desk, task: JSONObject) {
             if (canEdit) d.edit(Draft.read(m).copy(target = d.selected))
             d.go(Screen.Import)
         }
+        if (canEdit) {
+            d.demos.firstOrNull { it.matches(m) }?.notices?.getOrNull(version)?.let { step ->
+                OutlinedButton({
+                    d.edit(step.draft.copy(target = d.selected))
+                    d.go(Screen.Import)
+                }, enabled = !d.busy) { Text(step.label) }
+            }
+        }
         if (sample && canEdit) {
             OutlinedButton({
                 d.edit(Draft.update.copy(target = d.selected))

@@ -77,9 +77,13 @@ def replay(client, group, reference, boundaries, audit=None):
             "text": material["text"],
             "published": published,
         }
-        if audit and key == ("D05", "N01"):
-            # Page supplied by the reviewer. This is a transcription replay, not OCR.
-            notice.update(kind="PDF 文本", page=2)
+        if audit:
+            # Transcription replay only. In the development pack the body of a
+            # two-page PDF is on page 2, independently of the expected results.
+            if material["format"] == "pdf" and material["pages"] == 2:
+                notice.update(kind="PDF 文本", page=2)
+            elif material["format"] == "png":
+                notice.update(kind="截图识别")
         response = client.post("/compare", json=notice)
         response.raise_for_status()
         p = response.json()

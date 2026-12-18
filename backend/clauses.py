@@ -3,7 +3,8 @@
 import re
 
 ITEMS = {
-    "报告": "报告",
+    "报告": r"(?<!开题)报告",
+    "开题报告": "开题报告",
     "源代码": r"(?:源)?代码(?!库|仓|逻辑|分析)|源码",
     "视频": "视频|录像",
     "演示文稿": "PPT|幻灯片|演示文稿",
@@ -11,6 +12,7 @@ ITEMS = {
     "RAW原片": r"RAW\s*原片",
     "A3纸图": r"A3\s*纸图",
     "DWG电子图": r"DWG\s*电子图",
+    "图纸": "图纸",
     "成片": "成片",
     "音频": "音频",
     "成员清单": r"(?:TXT\s*)?成员清单",
@@ -42,7 +44,6 @@ ITEMS.update(
             "配图",
             "配器工程",
             "草图",
-            "图纸",
             "分布图",
             "树种表",
             "测量表",
@@ -164,10 +165,24 @@ def details(clause, parent, add):
 CANCEL = re.compile(r"无需|不用|不再|取消|不必|免交|不收|停用|不需要|不交|不提交")
 OPTIONAL = re.compile(r"可选|选交|自愿|可以不|可不交|非必交")
 REQUIRE = re.compile(
-    r"提交|需交|补交|上交|另交|上传|必交|录制|递交|请交|前交|组交|人交|专题交|^交|"
+    r"提交|需交|补交|上交|另交|上传|必交|录制|递交|请交|前交|组交|人交|专题交|^交(?!通|易|互|流|际|换|叉|接)|"
     r"请附(?!上)|再附|^附(?!上)|还要有|加上|在线填|实际运行|分析代码逻辑|请拍摄|也收|请在学习平台完成|"
-    r"传到|传教学平台|打包交|交[一两二三四五\d]+份|交两种版本"
+    r"传到|传教学平台|打包交|交[一两二三四五\d]+份|交(?:两|2)种版本"
 )
+
+
+def drawing_versions(quote):
+    """Only collapse an umbrella drawing label when both versions are named."""
+    names = ("DWG电子图", "A3纸图")
+    if (
+        re.search(r"交\s*(?:两|2)种版本", quote)
+        and all(re.search(ITEMS[name], quote, re.IGNORECASE) for name in names)
+        and not re.search(
+            r"无需|不用|不再|取消|不必|禁止|不交|建议|是否|可选|任选|或者|[?？]", quote
+        )
+    ):
+        return names
+    return ()
 
 
 def clauses(quote):
@@ -308,7 +323,7 @@ def constraints(quote, add, previous_quote=""):
     ):
         return
     limits(quote, add)
-    sets = re.search(rf"({NUMBER})套题都在.{{1,12}}完成", quote)
+    sets = re.search(rf"({NUMBER})套题(?:都在.{{1,12}}完成|[，,。；！]|$)", quote)
     if sets:
         add("题目套数", number(sets[1]))
     entry = re.search(
@@ -359,7 +374,11 @@ def constraints(quote, add, previous_quote=""):
     elif re.search(r"(?:可以|允许|可)合并|放在同一份里也可以", quote):
         add("文件组合", "可分可合", "放宽")
     formats = set(re.findall(r"PDF|JPG|JPEG|PNG|DOCX", quote.upper()))
-    if formats and re.search(r"只收|仅限格式|格式仅限", quote):
+    if formats and re.search(
+        r"只收|仅限格式|格式仅限|(?:文件|附件)?仅限\s*(?:PDF|JPG|JPEG|PNG|DOCX)",
+        quote,
+        re.IGNORECASE,
+    ):
         add("提交格式", "或".join(sorted(formats)))
     elif len(formats) > 1 and re.search(r"也行|也收|均可|都可以|也可", quote):
         add("提交格式", "或".join(sorted(formats)), "放宽")
