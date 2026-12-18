@@ -1,0 +1,178 @@
+﻿环境,用例,结果
+SQLite,test_flow,通过
+SQLite,test_concurrent,通过
+SQLite,test_same_request,通过
+SQLite,test_isolation,通过
+SQLite,test_dates_and_conflict,通过
+SQLite,test_conflicting_deadlines_require_clarification,通过
+SQLite,test_conditional_notice_scope_requires_confirmation,通过
+SQLite,test_reject,通过
+SQLite,test_scope_in_text_and_orphan_clauses,通过
+SQLite,test_screenshot_notice,通过
+SQLite,test_plan,通过
+SQLite,test_core_records_are_private_versioned_and_deleted,通过
+SQLite,test_matching_requires_clear_winner,通过
+SQLite,test_model_is_skipped_when_rules_find_conflict,通过
+SQLite,test_per_change_review,通过
+SQLite,test_team,通过
+SQLite,test_model[good],通过
+SQLite,test_model[timeout],通过
+SQLite,test_model[bad],通过
+SQLite,test_extended_deadlines[\u7cfb\u7edf\u4e8e2027\u5e7412\u670831\u65e524:00\u5173\u95ed\u3002-2028-01-01T00:00+08:00],通过
+SQLite,test_extended_deadlines[\u6539\u62102028\u5e742\u670829\u65e5\u4e2d\u534812\u70b9\u622a\u7a3f\u3002-2028-02-29T12:00+08:00],通过
+SQLite,test_extended_deadlines[2027\u5e742\u670828\u65e517:05\u524d\u6253\u5305\u4ea4\u3002-2027-02-28T17:05+08:00],通过
+SQLite,test_extended_deadlines[2027-01-06 08:00\u6536\u9f50\u3002-2027-01-06T08:00+08:00],通过
+SQLite,test_extended_deadlines[2027\u5e741\u67086\u65e58\u70b9\u6536\u3002-2027-01-06T08:00+08:00],通过
+SQLite,test_unclear_time_excludes_candidate[\u622a\u6b622027-01-01 24:01\u3002],通过
+SQLite,test_unclear_time_excludes_candidate[\u622a\u6b622027-01-01 20:30\u621621:30\u3002],通过
+SQLite,test_unclear_time_excludes_candidate[\u5ef6\u81f32027\u5e741\u67082\u65e5\uff0c\u65f6\u523b\u53e6\u5b9a\u3002],通过
+SQLite,test_unclear_time_excludes_candidate[\u622a\u6b629999-12-31 24:00\u3002],通过
+SQLite,test_unclear_time_excludes_candidate[\u622a\u6b622027-01-03\u3002\u6700\u8fdf2027-01-04\u6536\u7a3f\u3002],通过
+SQLite,test_unclear_time_excludes_candidate[\u622a\u6b622027-01-01 12:3\u3002],通过
+SQLite,test_unclear_time_excludes_candidate[\u622a\u6b622027-01-01 24:00\u3002\u6700\u7ec8\u6536\u4ef6\u65f6\u95f4\u4e3a2027-01-02 01:00\u3002],通过
+SQLite,test_scope_and_forwarded_updates,通过
+SQLite,test_limits_cancellation_and_partial_review,通过
+SQLite,test_relax_and_cancel_specific_items,通过
+SQLite,test_old_paper_size_cannot_overwrite_without_review,通过
+SQLite,test_model_new_fields_evidence_and_consent,通过
+SQLite,test_model_relaxation_and_rejected_fabrications,通过
+SQLite,test_model_conflict_cannot_be_confirmed,通过
+SQLite,test_skip_model_on_scope_and_mixed_deadline_conflicts,通过
+SQLite,test_mixed_obligations_and_no_unintended_cancellation,通过
+SQLite,test_model_does_not_invent_new_field_from_partial_name,通过
+SQLite,test_scope_confirmation_separate_from_version_write,通过
+SQLite,test_confirmation_not_reusable_for_conflict_or_newer_version,通过
+SQLite,test_nonstandard_clock[2027\u5e741\u67081\u65e5\u4e0b\u53483\u70b9\u534a\u6536\u9f50\u3002-2027-01-01T15:30+08:00],通过
+SQLite,test_nonstandard_clock[\u63d0\u4ea4\u5165\u53e3\u5173\u95ed\u65f6\u95f4\u4e3a2027\u5e741\u67081\u65e5\u665a\u4e0a9\u70b9\u3002-2027-01-01T21:00+08:00],通过
+SQLite,test_nonstandard_clock[\u4ea4\u7a3f\u65f6\u95f4\u4e3a2027-01-01 \u4e0a\u53489\u65f615\u5206\u3002-2027-01-01T09:15+08:00],通过
+SQLite,test_nonstandard_clock[\u622a\u6b622027\u5e741\u67081\u65e5\u4e2d\u534812\u70b9\u534a\u3002-2027-01-01T12:30+08:00],通过
+SQLite,test_nonstandard_clock[\u4e0b\u5468\u4e94\u665a\u4e0a\u4ea4\u3002-None],通过
+SQLite,test_nonstandard_clock[\u622a\u6b622027\u5e741\u67081\u65e5\u665a\u4e0a12\u70b9\u3002-None],通过
+SQLite,test_nonstandard_clock[\u622a\u6b622027\u5e741\u67081\u65e5\u4e2d\u53482\u70b9\u3002-None],通过
+SQLite,test_nonstandard_clock[\u622a\u6b622027\u5e741\u67081\u65e524\u70b9\u534a\u3002-None],通过
+SQLite,test_numeric_requirements_and_dependent_cancellation,通过
+SQLite,test_limit_removal_does_not_cancel_deliverable,通过
+SQLite,test_structured_model_bound_rechecks_quantity_and_direction,通过
+SQLite,test_same_publication_clarifies_but_older_notice_is_blocked,通过
+SQLite,test_material_details_and_model_ambiguous_bound,通过
+SQLite,test_review_document_details_create_neutral_candidates,通过
+SQLite,test_review_preserves_existing_and_explicit_document_choices[\u62a5\u544a\u5b57\u6570\u4e0d\u5c11\u4e8e1500\u5b57],通过
+SQLite,test_review_preserves_existing_and_explicit_document_choices[\u62a5\u544a\u6b63\u6587\u81f3\u5c111500\u5b57],通过
+SQLite,test_review_deselect_orphan_and_keep_valid_change,通过
+SQLite,test_review_partial_bounds_and_cancelled_children,通过
+SQLite,test_review_initial_report_limit_preserves_mandatory_report,通过
+SQLite,test_pending_extension_updates_cached_sheet_not_task,通过
+SQLite,test_extension_ignores_wrong_scope_older_or_rejected_notices,通过
+SQLite,test_public_destination_and_subject_survive_deadline_update,通过
+SQLite,test_distinct_obligation_and_word_count_evidence,通过
+SQLite,test_details_in_preview_history_and_member_sheet[\u6bcf\u7ec4\u4ea4\u4e00\u4efd\u6700\u7ec8\u89c6\u9891\u53ca\u5355\u72ec\u7684 TXT \u6210\u5458\u6e05\u5355\u3002-expected0],通过
+SQLite,test_details_in_preview_history_and_member_sheet[\u518d\u9644\u6f14\u793a\u89c6\u9891\u94fe\u63a5\uff0c\u89c6\u9891\u6700\u591a\u4e09\u5206\u949f\u3002-expected1],通过
+SQLite,test_details_in_preview_history_and_member_sheet[\u4e0a\u4f20\u7535\u5b50\u5b9e\u4e60\u62a5\u544a\u548c\u76d6\u7ae0\u53cd\u9988\u8868\uff0c\u5728\u7ebf\u586b\u5199\u5b9e\u4e60\u5468\u8bb0\u3002-expected2],通过
+SQLite,test_details_in_preview_history_and_member_sheet[\u4ea4\u5b8c\u6574\u95ee\u5377\u548c\u62bd\u6837\u65b9\u6848\u3002-expected3],通过
+SQLite,test_details_in_preview_history_and_member_sheet[\u5728\u540c\u4e00\u6761\u65b0\u95fb\u5185\u52a0\u4e0a\u73b0\u573a\u89c6\u9891\uff0c30\u79d2\u8d77\u3002-expected4],通过
+SQLite,test_details_in_preview_history_and_member_sheet[\u4ea4\u786c\u5ea6\u5b9e\u9a8c\u62a5\u544a\u548c\u538b\u75d5\u6d4b\u91cf\u8868\u3002-expected5],通过
+SQLite,test_details_in_preview_history_and_member_sheet[\u63d0\u4ea4\u7eb8\u8d28\u5b9e\u9a8c\u62a5\u544a\uff0c\u9644\u76d6\u7ae0\u7684\u539f\u59cb\u6570\u636e\u9875\u3002-expected6],通过
+SQLite,test_details_in_preview_history_and_member_sheet[\u518d\u9644\u4e00\u5f20\u624b\u7ed8\u8d70\u8bbf\u8def\u7ebf\u56fe\uff0c\u62cd\u6e05\u695a\u653e\u5728\u65e5\u5fd7\u672b\u9875\u3002-expected7],通过
+SQLite,test_details_in_preview_history_and_member_sheet[\u4ea4\u9636\u6bb5\u62a5\u544a\u3001\u9aa8\u67b6\u4ee3\u7801\u548c\u4e24\u7ec4\u5b8c\u6574\u5bf9\u8bdd\u8bb0\u5f55\u3002-expected8],通过
+SQLite,test_details_in_preview_history_and_member_sheet[\u4ea4\u65b9\u5dee\u5206\u6790\u62a5\u544a\u548c\u7edf\u8ba1\u8f93\u51fa\u3002-expected9],通过
+SQLite,test_details_in_preview_history_and_member_sheet[\u63d0\u4ea4\u5bfc\u51fa\u7684\u97f3\u9891\u548c\u7ad9\u70b9\u5ba2\u6d41\u56fe\u3002-expected10],通过
+SQLite,test_qualified_item_cancellation_removes_details,通过
+SQLite,test_no_positive_detail_for_negated_qualifiers,通过
+SQLite,test_survey_report_type_cites_heading_and_body,通过
+PostgreSQL,test_flow,通过
+PostgreSQL,test_concurrent,通过
+PostgreSQL,test_same_request,通过
+PostgreSQL,test_isolation,通过
+PostgreSQL,test_dates_and_conflict,通过
+PostgreSQL,test_conflicting_deadlines_require_clarification,通过
+PostgreSQL,test_conditional_notice_scope_requires_confirmation,通过
+PostgreSQL,test_reject,通过
+PostgreSQL,test_scope_in_text_and_orphan_clauses,通过
+PostgreSQL,test_screenshot_notice,通过
+PostgreSQL,test_plan,通过
+PostgreSQL,test_core_records_are_private_versioned_and_deleted,通过
+PostgreSQL,test_matching_requires_clear_winner,通过
+PostgreSQL,test_model_is_skipped_when_rules_find_conflict,通过
+PostgreSQL,test_per_change_review,通过
+PostgreSQL,test_team,通过
+PostgreSQL,test_model[good],通过
+PostgreSQL,test_model[timeout],通过
+PostgreSQL,test_model[bad],通过
+PostgreSQL,test_extended_deadlines[\u7cfb\u7edf\u4e8e2027\u5e7412\u670831\u65e524:00\u5173\u95ed\u3002-2028-01-01T00:00+08:00],通过
+PostgreSQL,test_extended_deadlines[\u6539\u62102028\u5e742\u670829\u65e5\u4e2d\u534812\u70b9\u622a\u7a3f\u3002-2028-02-29T12:00+08:00],通过
+PostgreSQL,test_extended_deadlines[2027\u5e742\u670828\u65e517:05\u524d\u6253\u5305\u4ea4\u3002-2027-02-28T17:05+08:00],通过
+PostgreSQL,test_extended_deadlines[2027-01-06 08:00\u6536\u9f50\u3002-2027-01-06T08:00+08:00],通过
+PostgreSQL,test_extended_deadlines[2027\u5e741\u67086\u65e58\u70b9\u6536\u3002-2027-01-06T08:00+08:00],通过
+PostgreSQL,test_unclear_time_excludes_candidate[\u622a\u6b622027-01-01 24:01\u3002],通过
+PostgreSQL,test_unclear_time_excludes_candidate[\u622a\u6b622027-01-01 20:30\u621621:30\u3002],通过
+PostgreSQL,test_unclear_time_excludes_candidate[\u5ef6\u81f32027\u5e741\u67082\u65e5\uff0c\u65f6\u523b\u53e6\u5b9a\u3002],通过
+PostgreSQL,test_unclear_time_excludes_candidate[\u622a\u6b629999-12-31 24:00\u3002],通过
+PostgreSQL,test_unclear_time_excludes_candidate[\u622a\u6b622027-01-03\u3002\u6700\u8fdf2027-01-04\u6536\u7a3f\u3002],通过
+PostgreSQL,test_unclear_time_excludes_candidate[\u622a\u6b622027-01-01 12:3\u3002],通过
+PostgreSQL,test_unclear_time_excludes_candidate[\u622a\u6b622027-01-01 24:00\u3002\u6700\u7ec8\u6536\u4ef6\u65f6\u95f4\u4e3a2027-01-02 01:00\u3002],通过
+PostgreSQL,test_scope_and_forwarded_updates,通过
+PostgreSQL,test_limits_cancellation_and_partial_review,通过
+PostgreSQL,test_relax_and_cancel_specific_items,通过
+PostgreSQL,test_old_paper_size_cannot_overwrite_without_review,通过
+PostgreSQL,test_model_new_fields_evidence_and_consent,通过
+PostgreSQL,test_model_relaxation_and_rejected_fabrications,通过
+PostgreSQL,test_model_conflict_cannot_be_confirmed,通过
+PostgreSQL,test_skip_model_on_scope_and_mixed_deadline_conflicts,通过
+PostgreSQL,test_mixed_obligations_and_no_unintended_cancellation,通过
+PostgreSQL,test_model_does_not_invent_new_field_from_partial_name,通过
+PostgreSQL,test_scope_confirmation_separate_from_version_write,通过
+PostgreSQL,test_confirmation_not_reusable_for_conflict_or_newer_version,通过
+PostgreSQL,test_nonstandard_clock[2027\u5e741\u67081\u65e5\u4e0b\u53483\u70b9\u534a\u6536\u9f50\u3002-2027-01-01T15:30+08:00],通过
+PostgreSQL,test_nonstandard_clock[\u63d0\u4ea4\u5165\u53e3\u5173\u95ed\u65f6\u95f4\u4e3a2027\u5e741\u67081\u65e5\u665a\u4e0a9\u70b9\u3002-2027-01-01T21:00+08:00],通过
+PostgreSQL,test_nonstandard_clock[\u4ea4\u7a3f\u65f6\u95f4\u4e3a2027-01-01 \u4e0a\u53489\u65f615\u5206\u3002-2027-01-01T09:15+08:00],通过
+PostgreSQL,test_nonstandard_clock[\u622a\u6b622027\u5e741\u67081\u65e5\u4e2d\u534812\u70b9\u534a\u3002-2027-01-01T12:30+08:00],通过
+PostgreSQL,test_nonstandard_clock[\u4e0b\u5468\u4e94\u665a\u4e0a\u4ea4\u3002-None],通过
+PostgreSQL,test_nonstandard_clock[\u622a\u6b622027\u5e741\u67081\u65e5\u665a\u4e0a12\u70b9\u3002-None],通过
+PostgreSQL,test_nonstandard_clock[\u622a\u6b622027\u5e741\u67081\u65e5\u4e2d\u53482\u70b9\u3002-None],通过
+PostgreSQL,test_nonstandard_clock[\u622a\u6b622027\u5e741\u67081\u65e524\u70b9\u534a\u3002-None],通过
+PostgreSQL,test_numeric_requirements_and_dependent_cancellation,通过
+PostgreSQL,test_limit_removal_does_not_cancel_deliverable,通过
+PostgreSQL,test_structured_model_bound_rechecks_quantity_and_direction,通过
+PostgreSQL,test_same_publication_clarifies_but_older_notice_is_blocked,通过
+PostgreSQL,test_material_details_and_model_ambiguous_bound,通过
+PostgreSQL,test_review_document_details_create_neutral_candidates,通过
+PostgreSQL,test_review_preserves_existing_and_explicit_document_choices[\u62a5\u544a\u5b57\u6570\u4e0d\u5c11\u4e8e1500\u5b57],通过
+PostgreSQL,test_review_preserves_existing_and_explicit_document_choices[\u62a5\u544a\u6b63\u6587\u81f3\u5c111500\u5b57],通过
+PostgreSQL,test_review_deselect_orphan_and_keep_valid_change,通过
+PostgreSQL,test_review_partial_bounds_and_cancelled_children,通过
+PostgreSQL,test_review_initial_report_limit_preserves_mandatory_report,通过
+PostgreSQL,test_pending_extension_updates_cached_sheet_not_task,通过
+PostgreSQL,test_extension_ignores_wrong_scope_older_or_rejected_notices,通过
+PostgreSQL,test_public_destination_and_subject_survive_deadline_update,通过
+PostgreSQL,test_distinct_obligation_and_word_count_evidence,通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[\u6bcf\u7ec4\u4ea4\u4e00\u4efd\u6700\u7ec8\u89c6\u9891\u53ca\u5355\u72ec\u7684 TXT \u6210\u5458\u6e05\u5355\u3002-expected0],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[\u518d\u9644\u6f14\u793a\u89c6\u9891\u94fe\u63a5\uff0c\u89c6\u9891\u6700\u591a\u4e09\u5206\u949f\u3002-expected1],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[\u4e0a\u4f20\u7535\u5b50\u5b9e\u4e60\u62a5\u544a\u548c\u76d6\u7ae0\u53cd\u9988\u8868\uff0c\u5728\u7ebf\u586b\u5199\u5b9e\u4e60\u5468\u8bb0\u3002-expected2],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[\u4ea4\u5b8c\u6574\u95ee\u5377\u548c\u62bd\u6837\u65b9\u6848\u3002-expected3],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[\u5728\u540c\u4e00\u6761\u65b0\u95fb\u5185\u52a0\u4e0a\u73b0\u573a\u89c6\u9891\uff0c30\u79d2\u8d77\u3002-expected4],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[\u4ea4\u786c\u5ea6\u5b9e\u9a8c\u62a5\u544a\u548c\u538b\u75d5\u6d4b\u91cf\u8868\u3002-expected5],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[\u63d0\u4ea4\u7eb8\u8d28\u5b9e\u9a8c\u62a5\u544a\uff0c\u9644\u76d6\u7ae0\u7684\u539f\u59cb\u6570\u636e\u9875\u3002-expected6],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[\u518d\u9644\u4e00\u5f20\u624b\u7ed8\u8d70\u8bbf\u8def\u7ebf\u56fe\uff0c\u62cd\u6e05\u695a\u653e\u5728\u65e5\u5fd7\u672b\u9875\u3002-expected7],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[\u4ea4\u9636\u6bb5\u62a5\u544a\u3001\u9aa8\u67b6\u4ee3\u7801\u548c\u4e24\u7ec4\u5b8c\u6574\u5bf9\u8bdd\u8bb0\u5f55\u3002-expected8],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[\u4ea4\u65b9\u5dee\u5206\u6790\u62a5\u544a\u548c\u7edf\u8ba1\u8f93\u51fa\u3002-expected9],通过
+PostgreSQL,test_details_in_preview_history_and_member_sheet[\u63d0\u4ea4\u5bfc\u51fa\u7684\u97f3\u9891\u548c\u7ad9\u70b9\u5ba2\u6d41\u56fe\u3002-expected10],通过
+PostgreSQL,test_qualified_item_cancellation_removes_details,通过
+PostgreSQL,test_no_positive_detail_for_negated_qualifiers,通过
+PostgreSQL,test_survey_report_type_cites_heading_and_body,通过
+Android JVM,screenshotRowsUseUnicodeCodePointOffsets,通过
+Android JVM,previewUsesLocalTimeAndDependencies,通过
+Android JVM,draftRoundTrip,通过
+Android JVM,versionedInviteExcludesPrivateData,通过
+Android JVM,repeatedEvidenceUsesUnicodeOffsets,通过
+Android JVM,keepLiteralTextAndDisplayNormalizedMidnight,通过
+Android JVM,sanitizedExport,通过
+Android JVM,delayedSheetLabelsThePreviousClockWithoutInventingANewOne,通过
+Android JVM,cropStaysInsideImage,通过
+Android JVM,initialSelectionRequiresOptInForModelFields,通过
+Android JVM,rejectedUpperBoundCanConflictWithNewMinimum,通过
+Android JVM,orphanCanBeDeclinedWithoutBlockingOtherChanges,通过
+Android JVM,rejectedCancellationRestoresOldChild,通过
+Android JVM,scopeTakesPriorityOverEmptySelection,通过
+Android JVM,warningsRequireNonBlankReasonIncludingRestores,通过
+Android JVM,deadlineStillBlocksWithReasonAndAllAccepted,通过
+Android JVM,acceptsCompleteSelectionAndRechecksEveryToggle,通过
