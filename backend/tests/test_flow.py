@@ -788,3 +788,74 @@ def test_material_details_and_model_ambiguous_bound(api, model_items):
     q = "视频三分钟以内，视频五分钟以内。"
     model_items.append({"field": "视频时长上限", "value": "三分钟以内", "quote": q})
     assert "视频时长上限" not in model_draft(api, "提交视频。" + q)["snapshot"]
+
+
+def test_review_document_details_create_neutral_candidates(api):
+    text = "报告字数不少于1500字。README 放在根目录，写清运行步骤。"
+    blocked = draft(api, text=text + "截止周五晚。")
+    assert len(blocked["questions"]) == 1 and "截止时间" in blocked["questions"][0]
+    assert (
+        confirm(
+            api, blocked, accepted=list(blocked["snapshot"]), reason="已核实"
+        ).status_code
+        == 409
+    )
+    assert api.get("/tasks").json() == []
+    p = draft(api, text=text + "截止 2026-12-25 18:00。", kind="手动补充")
+    assert not p["questions"] and not p["warnings"]
+    assert p["dependencies"] == {
+        "报告字数下限": "报告",
+        "说明文件位置": "README",
+        "运行说明": "README",
+    }
+    for child, parent in p["dependencies"].items():
+        assert p["snapshot"][parent]["value"] == "未注明是否必交"
+        assert p["snapshot"][child]["proof"] == p["snapshot"][parent]["proof"]
+    selected = list(p["snapshot"])
+    assert (
+        confirm(api, p, accepted=[f for f in selected if f != "README"]).status_code
+        == 422
+    )
+    result = confirm(api, p, accepted=selected).json()
+    assert result["version"] == 1 and result["snapshot"] == p["snapshot"]
+
+
+@pytest.mark.parametrize("limit", ["报告字数不少于1500字", "报告正文至少1500字"])
+def test_review_preserves_existing_and_explicit_document_choices(api, limit):
+    p = draft(api, text="报告可选。提交README。")
+    task = confirm(api, p).json()
+    q = draft(api, task=task["id"], text=limit + "。readme 放在根目录。")
+    assert not q["questions"] and not q["warnings"]
+    assert {row["field"] for row in q["diff"]} == {"报告字数下限", "说明文件位置"}
+    saved = confirm(api, q, accepted=["报告字数下限", "说明文件位置"]).json()[
+        "snapshot"
+    ]
+    for name in ("报告", "README"):
+        assert saved[name] == task["snapshot"][name]
+
+
+def test_review_deselect_orphan_and_keep_valid_change(api):
+    p = draft(api, text="两份报告可以合并。提交视频。")
+    assert not p["questions"] and p["dependencies"] == {"报告打包": "报告"}
+    assert confirm(api, p, accepted=["报告打包", "视频"]).status_code == 422
+    assert set(confirm(api, p, accepted=["视频"]).json()["snapshot"]) == {"视频"}
+
+
+def test_review_partial_bounds_and_cancelled_children(api):
+    p = draft(api, text="提交视频。视频至少30秒，最多60秒。")
+    key = confirm(api, p).json()["id"]
+    q = draft(
+        api, task=key, text="视频至少70秒，最多90秒。", published=UPDATE["published"]
+    )
+    assert not q["questions"] and q["bounds"] == ["视频时长"]
+    assert confirm(api, q, accepted=["视频时长下限"]).status_code == 422
+    cancel = draft(api, task=key, text="不收视频了。", published=UPDATE["published"])
+    assert cancel["dependencies"] == p["dependencies"]
+    assert confirm(api, cancel, accepted=["视频"]).status_code == 422
+    assert confirm(api, cancel).json()["snapshot"] == {}
+
+
+def test_review_initial_report_limit_preserves_mandatory_report(api):
+    p = draft(api, text="报告不少于一万字，附问卷。各组在2026年12月27日12:00前交。")
+    assert not p["questions"] and p["snapshot"]["报告"]["value"] == "必交"
+    assert confirm(api, p, accepted=list(p["snapshot"])).status_code == 200

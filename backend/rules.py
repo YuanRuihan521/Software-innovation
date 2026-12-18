@@ -118,8 +118,6 @@ def extract(source, source_id):
                 evidence = requirement(clause, token)
                 if evidence:
                     add(key, *evidence)
-            if re.match(r"报告(?:正文)?(?:至少|不少于|不低于)", clause):
-                add("报告", "必交")
             if re.match(r"配图至少", clause):
                 add("配图", "必交")
             count = re.search(rf"({NUMBER})份报告", clause)
@@ -148,10 +146,7 @@ def extract(source, source_id):
     return changes, list(dict.fromkeys(questions))
 
 
-def validate_snapshot(snapshot):
-    for child, parent in PARENTS.items():
-        if child in snapshot and parent not in snapshot:
-            yield f"{child} 需要与{parent}一同核对"
+def validate_bounds(snapshot):
     for name in BOUND_FIELDS:
         low, high = snapshot.get(name + "下限"), snapshot.get(name + "上限")
         if (
@@ -162,12 +157,54 @@ def validate_snapshot(snapshot):
             yield f"{name}下限高于上限，请核实"
 
 
+def validate_snapshot(snapshot):
+    for child, parent in PARENTS.items():
+        if child in snapshot and parent not in snapshot:
+            yield f"{child} 需要与{parent}一同核对"
+    yield from validate_bounds(snapshot)
+
+
+def review_checks(old, snapshot):
+    # A rejected change restores the old value, including a cancelled child.
+    fields = old.keys() | snapshot.keys()
+    return {
+        "dependencies": {k: v for k, v in PARENTS.items() if k in fields},
+        "bounds": [
+            name for name in BOUND_FIELDS if {name + "下限", name + "上限"} <= fields
+        ],
+    }
+
+
 def compare(old, changes):
     result = old.copy()
     diff = []
     warnings = []
     timing = None
     expanded = changes.copy()
+    # A named document can have a constraint without an explicit submission
+    # obligation. Keep the quote and never promote an existing optional item.
+    for child in ("报告字数下限", "报告字数上限", "说明文件位置", "运行说明"):
+        parent = PARENTS[child]
+        item = changes.get(child)
+        if (
+            item
+            and item["value"] is not None
+            and parent not in old
+            and parent not in expanded
+            and "model" not in item["proof"]
+            and re.search(ITEMS[parent], item["proof"]["quote"], re.IGNORECASE)
+        ):
+            # Preserve the existing initial-report rule without overriding
+            # a confirmed optional report when only the limit changes.
+            required = parent == "报告" and any(
+                re.match(r"报告(?:正文)?(?:至少|不少于|不低于)", part)
+                for part in clauses(item["proof"]["quote"])
+            )
+            expanded[parent] = item | {
+                "field": parent,
+                "value": "必交" if required else "未注明是否必交",
+                "action": "设置",
+            }
     for child, parent in PARENTS.items():
         if parent in changes and changes[parent]["value"] is None and child in old:
             expanded[child] = changes[parent] | {"field": child}

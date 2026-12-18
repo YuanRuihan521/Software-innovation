@@ -22,6 +22,8 @@ from .rules import (
     compare,
     extract,
     rank,
+    review_checks,
+    validate_bounds,
     validate_snapshot,
 )
 from .storage import Base, Clause, Proposal, Revision, SavedPlan, Source, Task
@@ -90,7 +92,7 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="课迹", version="0.3.0", lifespan=lifespan)
+app = FastAPI(title="课迹", version="0.3.1", lifespan=lifespan)
 
 
 def owned(db, model, key, user):
@@ -183,7 +185,8 @@ def analyze(
             supplement(notice, source, changes, questions) if use_model else ""
         )
     snapshot, diff, warnings, timing = compare(old, changes)
-    questions.extend(validate_snapshot(snapshot))
+    # Dependencies change with the selection. Only the final snapshot is binding.
+    questions.extend(validate_bounds(snapshot))
     duplicate = (not base and db.get(Task, key)) or db.scalar(
         select(Revision).filter_by(task=key, source=source)
     )
@@ -229,6 +232,7 @@ def analyze(
         outcome=outcome,
         scope_prompt=scope_prompt,
         scope_confirmed=bool(scope_proposal),
+        **review_checks(old, snapshot),
     )
 
 
@@ -345,7 +349,7 @@ def confirm(ref: str, decision: Decision, db: DB, user: User):
                         snapshot.pop(field, None)
             diff = [x for x in diff if x["field"] in accepted]
         if issue := next(validate_snapshot(snapshot), None):
-            raise HTTPException(422, issue)
+            raise HTTPException(409 if accepted is None else 422, issue)
         if p.base == 0:
             db.add(
                 Task(

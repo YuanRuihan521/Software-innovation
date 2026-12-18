@@ -39,15 +39,13 @@ fun Review(d: Desk) {
     if (p.str("outcome").isNotBlank()) Note("处理建议  " + p.str("outcome"))
     if (p.str("scope_prompt").isNotBlank()) {
         Note(p.str("scope_prompt"))
-        OutlinedButton({ d.confirmScope() }, enabled = !d.busy) {
-            Text("确认本条适用于我，查看变更")
-        }
         Note("仅确认本条的适用范围。核对并接受变更后才更新清单。")
     }
     if (p.optBoolean("scope_confirmed")) Note("已确认本条适用于我，请核对变更")
     repeat(questions.length()) { Banner(questions.getString(it), red) }
     repeat(warnings.length()) { Note(warnings.getString(it), amber) }
-    if (warnings.length() > 0 && questions.length() == 0) Field("裁定理由", d.reason, lines = 2) { d.reason = it }
+    if (warnings.length() > 0 && questions.length() == 0)
+        Field("裁定理由（最多 300 字）", d.reason, lines = 2) { if (it.length <= 300) d.reason = it }
     val retained = p.getJSONObject("snapshot")
     val changed = diff.map { it.str("field") }
     val rows =
@@ -216,19 +214,7 @@ fun Footer(d: Desk) {
                         Note("仅发送正文与课程信息。图片模糊或无文字层时可手动粘贴。")
                     }
                 }
-                Screen.Review -> {
-                    val p = d.review
-                    val ok =
-                        p.getJSONArray("questions").length() == 0 &&
-                            (p.getJSONArray("warnings").length() == 0 || d.reason.isNotBlank())
-                    Note("已接受 ${d.accepted.size} / ${p.getJSONArray("diff").length()} 项变更，未选中项不生效")
-                    Action(
-                        "确认并生成 V${p.getInt("base")+1}",
-                        ok && !d.busy && d.accepted.isNotEmpty(),
-                    ) {
-                        d.decide(true)
-                    }
-                }
+                Screen.Review -> ReviewFooter(d)
                 Screen.Evidence -> {
                     if (
                         d.previousScreen == Screen.Review &&
@@ -277,5 +263,75 @@ fun Footer(d: Desk) {
                 else -> Unit
             }
         }
+    }
+}
+
+@Composable
+private fun ReviewFooter(d: Desk) {
+    val p = d.review
+    val block = p.reviewBlock(d.accepted, d.reason, d.restoring)
+    var editingReason by remember { mutableStateOf(false) }
+    Note("已接受 ${d.accepted.size} / ${p.getJSONArray("diff").length()} 项变更，未选中项不生效")
+    if (block != null) {
+        Text(
+            block.message,
+            color = red,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 15.sp,
+            lineHeight = 21.sp,
+        )
+        when (block.action) {
+            ReviewAction.EDIT -> {
+                val deadline = "截止时间" in block.message || "日期、时间" in block.message
+                TextButton(
+                    {
+                        d.back()
+                        d.message =
+                            if (deadline) "请将原文中的截止时间改为唯一的北京时间，例如「截止 2026-12-25 18:00」，再重新比对。"
+                            else block.message
+                    },
+                    enabled = !d.busy,
+                ) {
+                    Text(if (deadline) "补充截止时间" else "核对并补充材料")
+                }
+            }
+            ReviewAction.SCOPE ->
+                TextButton(d::confirmScope, enabled = !d.busy) { Text("确认本条适用于我，查看变更") }
+            ReviewAction.REASON ->
+                TextButton({ editingReason = true }, enabled = !d.busy) { Text("填写裁定理由") }
+            ReviewAction.ACCEPT_PARENT ->
+                TextButton({ d.accepted += block.parent }, enabled = !d.busy) {
+                    Text("一并接受${block.parent}")
+                }
+            ReviewAction.KEEP_PARENT ->
+                TextButton({ d.accepted -= block.parent }, enabled = !d.busy) {
+                    Text("保留${block.parent}")
+                }
+            ReviewAction.BACK -> TextButton(d::back, enabled = !d.busy) { Text("返回版本记录") }
+            ReviewAction.SELECT -> Unit
+        }
+    }
+    Action("确认并生成 V${p.getInt("base") + 1}", block == null && !d.busy) { d.decide(true) }
+    if (editingReason) {
+        var value by remember { mutableStateOf(d.reason) }
+        AlertDialog(
+            onDismissRequest = { editingReason = false },
+            title = { Heading("填写裁定理由") },
+            text = {
+                Field("裁定理由（最多 300 字）", value, lines = 2) { if (it.length <= 300) value = it }
+            },
+            confirmButton = {
+                Button(
+                    {
+                        d.reason = value.trim()
+                        editingReason = false
+                    },
+                    enabled = value.isNotBlank(),
+                ) {
+                    Text("保存理由")
+                }
+            },
+            dismissButton = { TextButton({ editingReason = false }) { Text("取消") } },
+        )
     }
 }
