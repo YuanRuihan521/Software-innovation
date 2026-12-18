@@ -84,6 +84,22 @@ class ContractTest {
     }
 
     @Test
+    fun delayedSheetLabelsThePreviousClockWithoutInventingANewOne() {
+        val sheet = JSONObject(
+            """{"number":"DEMO","version":1,"roles":{"报告整理人":"图例"},
+               "deadline_warning":"延期至 2026-12-24，具体截止时刻待核实",
+               "last_confirmed_deadline":"2026-12-21T09:00+08:00",
+               "deadline":"旧值","code":"0123456789abcdef0123456789abcdef",
+               "fingerprint":"1122334455667788"}"""
+        )
+        val text = sheetText(sheet)
+        assertTrue(text.lines()[1].contains("延期至 2026-12-24，具体截止时刻待核实"))
+        assertTrue(text.lines()[2].contains("上次确认值  2026-12-21 09:00"))
+        assertFalse("2026-12-24 09:00" in text || "23:59" in text)
+        assertEquals(1, parseInvite(text).getInt("version"))
+    }
+
+    @Test
     fun sanitizedExport() {
         val data =
             JSONObject(

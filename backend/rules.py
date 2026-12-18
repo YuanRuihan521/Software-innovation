@@ -10,10 +10,11 @@ from .clauses import (
     PARENTS,
     clauses,
     constraints,
+    details,
     number,
     requirement,
 )
-from .deadlines import read_deadline
+from .deadlines import extension_question, pending_extension, read_deadline
 
 SCORE_WEIGHTS = {"名称": 0.40, "交付物": 0.25, "明确引用": 0.10}
 RECOMMEND_THRESHOLD = 0.80
@@ -51,9 +52,13 @@ def scope_questions(source):
         and not cohorts
         and source.course not in source.text
     ):
-        questions.append("请核实这份通知所属的课程和任务，补充原发布时间及准确截止时间")
+        questions.append(
+            "请核实这份通知所属的课程、班级和任务，补充原发布时间及准确截止时间"
+        )
     if not source.published and re.search("转来|转发|听说", source.text):
-        questions.append("请核实转发消息的原发布时间与适用范围")
+        questions.append(
+            "请核实原消息发布者、原发布时间与适用范围，并确认是否为更新后的正式要求"
+        )
     return questions
 
 
@@ -79,9 +84,10 @@ def extract(source, source_id):
     questions = scope_questions(source)
     ambiguous_fields = set()
     possible_dates = set()
-    previous_quote = ""
+    previous_proof = None
     for proof in proofs(source, source_id):
         quote = proof["quote"]
+        previous_quote = previous_proof["quote"] if previous_proof else ""
 
         def add(field, value, action="设置", proof=proof):
             candidate = {
@@ -100,7 +106,9 @@ def extract(source, source_id):
                 ambiguous_fields.add(field)
                 questions.append(f"{field} 有多个不同说法，请确认后再更新")
                 return
-            changes[field] = candidate
+            # Preserve the first supporting sentence on a repeated obligation.
+            if not previous:
+                changes[field] = candidate
 
         try:
             due = read_deadline(quote, source.published)
@@ -118,6 +126,8 @@ def extract(source, source_id):
                 evidence = requirement(clause, token)
                 if evidence:
                     add(key, *evidence)
+                    if evidence[0] is not None:
+                        details(clause, key, add)
             if re.match(r"配图至少", clause):
                 add("配图", "必交")
             count = re.search(rf"({NUMBER})份报告", clause)
@@ -139,10 +149,36 @@ def extract(source, source_id):
             constraints(quote, add, previous_quote)
         except ValueError as exc:
             questions.append(str(exc))
-        previous_quote = quote
+        if (
+            previous_proof
+            and "调研" in source.title
+            and source.title in previous_quote
+            and "报告类型" not in changes
+            and changes.get("报告字数下限", {}).get("proof") == proof
+            and changes.get("问卷", {}).get("value") == "必交"
+        ):
+            # The assignment heading supplies the subject. Include it in the
+            # evidence for the report type, not in the evidence for the limit.
+            start = previous_proof["start"]
+            add(
+                "报告类型",
+                "调研报告",
+                proof=proof
+                | {"start": start, "quote": source.text[start : proof["end"]]},
+            )
+        previous_proof = proof
     if len(possible_dates) > 1:
         changes.pop("截止时间", None)
-        questions.append("截止时间 有多个不同说法，请确认后再更新")
+        questions = [
+            q for q in questions if not q.startswith("截止时间 有多个不同说法")
+        ]
+        options = " 还是 ".join(
+            x.replace("T", " ").removesuffix("+08:00") for x in sorted(possible_dates)
+        )
+        questions.append(f"截止时间有多个说法，请确认是 {options}（北京时间）")
+    if day := pending_extension(source.text):
+        changes.pop("截止时间", None)
+        questions.append(extension_question(day))
     return changes, list(dict.fromkeys(questions))
 
 

@@ -42,9 +42,17 @@ fun parseInvite(text: String): JSONObject {
         .put("fingerprint", parts[3])
 }
 
+internal fun sheetDeadline(sheet: JSONObject): String {
+    val previous = sheet.str("last_confirmed_deadline")
+    return if (sheet.str("deadline_warning").isNotBlank() && previous.isNotBlank())
+        "上次确认值  ${previous.displayTime()}  北京时间"
+    else "截止  ${sheet.str("deadline").displayTime()}  北京时间"
+}
+
 fun sheetText(sheet: JSONObject) = buildString {
     appendLine("课迹  ${sheet.str("number")}  V${sheet.getInt("version")}")
-    appendLine("截止  ${sheet.str("deadline").displayTime()}  北京时间")
+    sheet.str("deadline_warning").takeIf { it.isNotBlank() }?.let { appendLine("⚠ $it") }
+    appendLine(sheetDeadline(sheet))
     val roles = sheet.getJSONObject("roles")
     for (role in roles.keys().asSequence().sorted()) appendLine("$role  ${roles.str(role)}")
     append(inviteLine(sheet))
@@ -83,7 +91,8 @@ fun TeamScreen(d: Desk) {
     var feedback by rememberSaveable { mutableStateOf("") }
     Panel {
         Heading("${s.str("number")}   |   版本号 V${s.getInt("version")}")
-        Note("截止  ${s.str("deadline").displayTime()}   北京时间")
+        s.str("deadline_warning").takeIf { it.isNotBlank() }?.let { Banner(it, red) }
+        Note(sheetDeadline(s))
         Note("核对单不含原图、个人姓名和私人日程")
     }
     for (role in roles.keys()) {

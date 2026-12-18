@@ -50,6 +50,38 @@ def deadline(match, published):
     )
 
 
+def pending_extension(text):
+    """Return only an explicit date. Never inherit or manufacture a clock."""
+    matches = list(DATE.finditer(text))
+    if len(matches) != 1 or re.search(
+        r"取消|作废|是否|建议|不延|[？?]|UTC|GMT|美东|转发|转来|听说",
+        text,
+        re.IGNORECASE,
+    ):
+        return None
+    match = matches[0]
+    if (
+        not match[1]
+        or match[6]
+        or not re.search(
+            r"(?:延至|延期到|延期至|顺延到|顺延至|推迟至)\s*$", text[: match.start()]
+        )
+        or not re.match(
+            r"\s*[，,。；\n]?\s*(?:具体)?(?:收件|截止|提交)?(?:时刻|时间|几点)\s*(?:另定|待定|未定|另行通知)",
+            text[match.end() :],
+        )
+    ):
+        return None
+    try:
+        return deadline(match, None)
+    except ValueError:
+        return None
+
+
+def extension_question(day):
+    return f"通知称延期至 {day}，请核实当天具体几点截止（北京时间）"
+
+
 def read_deadline(quote, published, *, model=False):
     if not DEADLINE.search(quote) and not (model and MODEL_CUE.search(quote)):
         return None
@@ -57,6 +89,10 @@ def read_deadline(quote, published, *, model=False):
         "截止|收件|收齐|提交|截稿|前交", quote
     ):
         return None
+    if "工作日" in quote and "考试结束" in quote:
+        raise ValueError("请补充本批次考试结束日、工作日历和具体关闭时刻")
+    if day := pending_extension(quote):
+        raise ValueError(extension_question(day))
     dates = list(DATE.finditer(quote))
     if not dates and not re.search(
         r"截止|延期|提交时间|收件时间|截稿|工作日|下周|\d+月\d+日", quote

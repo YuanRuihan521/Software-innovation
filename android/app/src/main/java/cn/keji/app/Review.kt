@@ -247,7 +247,7 @@ fun Footer(d: Desk) {
                                 }
                         )
                             d.message = "请先点击你的分工登记回执"
-                        else d.sheetDialog = true
+                        else d.prepareShare()
                     }
                 }
                 Screen.Plan ->
@@ -282,12 +282,17 @@ private fun ReviewFooter(d: Desk) {
         )
         when (block.action) {
             ReviewAction.EDIT -> {
-                val deadline = "截止时间" in block.message || "日期、时间" in block.message
+                val deadline =
+                    "截止时间" in block.message ||
+                        "日期、时间" in block.message ||
+                        p.optJSONObject("pending_extension") != null
                 TextButton(
                     {
                         d.back()
                         d.message =
-                            if (deadline) "请将原文中的截止时间改为唯一的北京时间，例如「截止 2026-12-25 18:00」，再重新比对。"
+                            if (p.optJSONObject("pending_extension") != null)
+                                block.message + "。请替换待定表述后重新比对。"
+                            else if (deadline) "请将原文中的截止时间改为唯一的北京时间，例如「截止 2026-12-25 18:00」，再重新比对。"
                             else block.message
                     },
                     enabled = !d.busy,

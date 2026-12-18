@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import team
+from .deadlines import CN, extension_question, pending_extension
 from .model import supplement
 from .planner import Plan, preview
 from .rules import (
@@ -92,7 +93,7 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="课迹", version="0.3.1", lifespan=lifespan)
+app = FastAPI(title="课迹", version="0.3.2", lifespan=lifespan)
 
 
 def owned(db, model, key, user):
@@ -201,6 +202,9 @@ def analyze(
                 for line in notice.text.splitlines()
                 if CONDITIONAL.search(line)
             )
+            if notice.published:
+                when = notice.published.astimezone(CN).date().isoformat()
+                scope_prompt = f"{when} 发布的通知是否适用于当时的你？\n{scope_prompt}"
     elif duplicate or (not diff and changes and not warnings):
         outcome = "重复不变"
         questions.append(
@@ -214,6 +218,24 @@ def analyze(
         questions.append("旧通知不能覆盖较新的条款，请核实发布时间或从版本历史恢复")
     else:
         outcome = timing or ("待澄清" if warnings else "预览")
+    extension = None
+    prior_due = old.get("截止时间")
+    day = pending_extension(notice.text)
+    if (
+        day
+        and prior_due
+        and questions == [extension_question(day)]
+        and not duplicate
+        and timing != "旧通知不覆盖"
+        and day >= prior_due["value"][:10]
+    ):
+        published = prior_due["proof"].get("published")
+        if (
+            not published
+            or not notice.published
+            or notice.published >= datetime.fromisoformat(published)
+        ):
+            extension = {"date": day, "prior_source": prior_due["proof"]["source"]}
     if SCOPE_QUESTION in questions or outcome in ("拦截", "旧通知不覆盖", "重复不变"):
         snapshot, diff = old, []
     return propose(
@@ -230,6 +252,7 @@ def analyze(
         matches=ranked,
         model_status=model_status,
         outcome=outcome,
+        pending_extension=extension,
         scope_prompt=scope_prompt,
         scope_confirmed=bool(scope_proposal),
         **review_checks(old, snapshot),

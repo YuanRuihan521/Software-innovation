@@ -57,7 +57,7 @@ def check_boundaries(snapshot, tests):
     return failed
 
 
-def replay(client, group, reference, boundaries):
+def replay(client, group, reference, boundaries, audit=None):
     context = group["context"]
     task = None
     version = 0
@@ -77,6 +77,9 @@ def replay(client, group, reference, boundaries):
             "text": material["text"],
             "published": published,
         }
+        if audit and key == ("D05", "N01"):
+            # Page supplied by the reviewer. This is a transcription replay, not OCR.
+            notice.update(kind="PDF 文本", page=2)
         response = client.post("/compare", json=notice)
         response.raise_for_status()
         p = response.json()
@@ -119,6 +122,10 @@ def replay(client, group, reference, boundaries):
             )
             for x in proofs
         )
+        if audit:
+            if wrote:
+                assert p["snapshot"] == snapshot
+            audit.step(client, group, key, p, decision, snapshot)
         yield {
             "group": key[0],
             "step": key[1],
@@ -148,7 +155,12 @@ def table(archive, name):
     return list(csv.DictReader(io.StringIO(text)))
 
 
-def run(path, reference_path, verbose, log):
+def run(path, reference_path, verbose, log, audit_path=None):
+    audit = None
+    if audit_path:
+        from scripts.acceptance import Acceptance
+
+        audit = Acceptance()
     with ZipFile(path) as data:
         inputs = data.read("01_D开发/input/inputs.jsonl").decode("utf-8-sig")
     with ZipFile(reference_path or path) as answers:
@@ -168,7 +180,7 @@ def run(path, reference_path, verbose, log):
         ) as client,
     ):
         for line in inputs.splitlines():
-            steps = list(replay(client, json.loads(line), reference, boundaries))
+            steps = list(replay(client, json.loads(line), reference, boundaries, audit))
             groups.append(all(x["version_ok"] and x["preview_ok"] for x in steps))
             rows.extend(steps)
     engine.dispose()
@@ -176,6 +188,15 @@ def run(path, reference_path, verbose, log):
         reference
     ):
         raise ValueError("输入与参考答案的材料编号不一致")
+    if audit:
+        audit.save(audit_path)
+        assert all(groups) and all(
+            r["action"] == r["expected"]
+            and not any(
+                (r["missed"], r["extra"], r["invalid_proofs"], r["boundary_errors"])
+            )
+            for r in rows
+        )
     if log:
         with Path(log).open("w", encoding="utf-8") as output:
             for r in rows:
@@ -218,6 +239,9 @@ if __name__ == "__main__":
         "--reference", help="修订版参考答案 ZIP，默认使用输入包中的答案"
     )
     parser.add_argument("--log", help="写入本地逐步 JSONL，包含清单内容，请勿上传")
+    parser.add_argument(
+        "--audit", help="逐项核对阶段 3 清单、组员接收及追问，写入脱敏 CSV"
+    )
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
-    run(args.archive, args.reference, args.verbose, args.log)
+    run(args.archive, args.reference, args.verbose, args.log, args.audit)

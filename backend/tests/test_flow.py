@@ -859,3 +859,192 @@ def test_review_initial_report_limit_preserves_mandatory_report(api):
     p = draft(api, text="报告不少于一万字，附问卷。各组在2026年12月27日12:00前交。")
     assert not p["questions"] and p["snapshot"]["报告"]["value"] == "必交"
     assert confirm(api, p, accepted=list(p["snapshot"])).status_code == 200
+
+
+def member_import(api, sheet, *, receipt=False):
+    body = {k: sheet[k] for k in ("code", "version", "fingerprint")}
+    if receipt:
+        body.update(role="报告整理人", status="已确认")
+    return api.post(
+        "/team/receipt" if receipt else "/team/import",
+        json=body,
+        headers={"Authorization": "Bearer " + "b" * 32},
+    )
+
+
+def test_pending_extension_updates_cached_sheet_not_task(api):
+    task = confirm(api, draft(api, text="提交图例。截止2026-12-21 09:00。")).json()
+    key = task["id"]
+    path = f"/tasks/{key}/sheet/"
+    prior = api.post(path + "1").json()
+    assert member_import(api, prior, receipt=True).status_code == 200
+    p = draft(
+        api,
+        task=key,
+        text="延期至2026年12月24日，具体收件时刻另定。",
+        published=UPDATE["published"],
+    )
+    assert "2026-12-24" in p["questions"][0] and "几点" in p["questions"][0]
+    assert confirm(api, p, reason="先沿用").status_code == 409
+    assert api.get("/tasks").json() == [task]
+    assert api.get(f"/tasks/{key}/history").json()[0]["snapshot"] == task["snapshot"]
+    for receipt in (False, True):
+        refused = member_import(api, prior, receipt=receipt)
+        assert refused.status_code == 409 and "待核实" in refused.json()["detail"]
+    current = api.post(path + "1").json()
+    received = member_import(api, current).json()
+    for sheet in (current, received):
+        assert sheet["version"] == 1 and sheet["receipts"] == {}
+        assert sheet["last_confirmed_deadline"] == "2026-12-21T09:00+08:00"
+        assert "上次确认值" in sheet["deadline"] and "待核实" in sheet["deadline"]
+        assert sheet["deadline_warning"] == "延期至 2026-12-24，具体截止时刻待核实"
+        assert "2026-12-24T" not in str(sheet) and "23:59" not in str(sheet)
+    assert member_import(api, current, receipt=True).status_code == 200
+    extra = draft(api, task=key, text="另交素描。")
+    assert confirm(api, extra).status_code == 200
+    assert (
+        api.post(path + "2").json()["deadline_warning"] == current["deadline_warning"]
+    )
+    updated = draft(
+        api,
+        task=key,
+        text="截止时间改为2026-12-24 16:00。",
+        published="2026-12-17T08:00+08:00",
+    )
+    assert confirm(api, updated).status_code == 200
+    new = api.post(path + "3").json()
+    assert "deadline_warning" not in new and new["deadline"] == "2026-12-24T16:00+08:00"
+
+
+def test_extension_ignores_wrong_scope_older_or_rejected_notices(api):
+    key = confirm(api, draft(api)).json()["id"]
+    path = f"/tasks/{key}/sheet/1"
+    text = "延至2026-12-27。具体时刻待定。"
+    for prefix, published in (
+        ("仅限02班", UPDATE["published"]),
+        ("", "2026-12-10T09:00+08:00"),
+        ("转发消息，", None),
+    ):
+        p = draft(api, task=key, text=prefix + text, published=published)
+        assert not p["pending_extension"]
+        assert "deadline_warning" not in api.post(path).json()
+    p = draft(api, task=key, text=text, published=UPDATE["published"])
+    assert "截止时间" not in [x["field"] for x in p["diff"]]
+    assert "deadline_warning" in api.post(path).json()
+    assert api.post(f"/proposals/{p['proposal']}/reject").status_code == 200
+    assert "deadline_warning" not in api.post(path).json()
+
+
+def test_public_destination_and_subject_survive_deadline_update(api):
+    first = draft(
+        api, text="交树木分布图和树种表。请传到地图作业区。截止2026-12-25 19:00。"
+    )
+    key = confirm(api, first).json()["id"]
+    p = draft(
+        api,
+        task=key,
+        text="改为2026年12月24日中午12点截稿。",
+        published=UPDATE["published"],
+    )
+    assert confirm(api, p).status_code == 200
+    owner = api.post(f"/tasks/{key}/sheet/2").json()
+    member = member_import(api, owner).json()
+    assert member["roles"] == owner["roles"] and not member["owner"]
+    assert member["deadline"] == "2026-12-24T12:00+08:00"
+    assert all(
+        x in member["roles"]["报告整理人"]
+        for x in ("树木分布图", "树种表", "地图作业区")
+    )
+    private = confirm(api, draft(api, text="提交报告。请传到某某同学作业区。")).json()
+    assert "提交入口" in private["snapshot"]
+    assert "某某同学" not in api.post(f"/tasks/{private['id']}/sheet/1").text
+
+
+def test_distinct_obligation_and_word_count_evidence(api):
+    intro = "甲" * 17 + "\n"
+    sentence = "组长在2027年10月16日15:30前提交项目报告和代码库链接。"
+    limit = "报告正文至少3500字。"
+    p = draft(api, text=intro + sentence + limit, kind="PDF 文本", page=2)
+    saved = confirm(api, p).json()
+    history = api.get(f"/tasks/{saved['id']}/history").json()
+    for record in (p, saved, history[0]):
+        for field, value, start, end, quote in (
+            ("报告", "必交", 18, 51, sentence),
+            ("报告字数下限", "≥ 3500 字", 51, 63, limit),
+        ):
+            item = record["snapshot"][field]
+            proof = item["proof"]
+            assert item["value"] == value and proof["source"] == p["source"]
+            assert (proof["page"], proof["start"], proof["end"], proof["quote"]) == (
+                2,
+                start,
+                end,
+                quote,
+            )
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "每组交一份最终视频及单独的 TXT 成员清单。",
+            ["最终视频", "每组", "1 份", "单独的 TXT 文件"],
+        ),
+        ("再附演示视频链接，视频最多三分钟。", ["演示视频", "链接", "≤ 180 秒"]),
+        (
+            "上传电子实习报告和盖章反馈表，在线填写实习周记。",
+            ["电子版", "实习报告", "上传", "盖章反馈表", "在线填写"],
+        ),
+        ("交完整问卷和抽样方案。", ["完整问卷", "抽样方案"]),
+        (
+            "在同一条新闻内加上现场视频，30秒起。",
+            ["同一条新闻内", "现场视频", "≥ 30 秒"],
+        ),
+        ("交硬度实验报告和压痕测量表。", ["硬度实验报告", "压痕测量表"]),
+        ("提交纸质实验报告，附盖章的原始数据页。", ["纸质版", "已盖章的原始数据页"]),
+        (
+            "再附一张手绘走访路线图，拍清楚放在日志末页。",
+            ["手绘走访路线图", "拍摄清楚", "日志末页", "1 张"],
+        ),
+        (
+            "交阶段报告、骨架代码和两组完整对话记录。",
+            ["阶段报告", "骨架代码", "完整对话记录", "2 组"],
+        ),
+        ("交方差分析报告和统计输出。", ["方差分析报告", "统计输出"]),
+        ("提交导出的音频和站点客流图。", ["导出的音频", "站点客流图"]),
+    ],
+)
+def test_details_in_preview_history_and_member_sheet(api, text, expected):
+    p = draft(api, text=text)
+    result = confirm(api, p, accepted=list(p["snapshot"])).json()
+    key = result["id"]
+    history = api.get(f"/tasks/{key}/history").json()[0]
+    assert history["snapshot"] == p["snapshot"] == result["snapshot"]
+    received = member_import(api, api.post(f"/tasks/{key}/sheet/1").json()).json()
+    assert all(s in str(received["roles"]) for s in expected)
+    assert "proof" not in received and text not in str(received)
+
+
+def test_qualified_item_cancellation_removes_details(api):
+    p = draft(api, text="交演示视频链接和报告。")
+    assert confirm(api, p, accepted=["视频类型", "报告"]).status_code == 422
+    key = confirm(api, p).json()["id"]
+    stop = draft(
+        api, task=key, text="不再提交演示视频。", published=UPDATE["published"]
+    )
+    assert confirm(api, stop, accepted=["视频"]).status_code == 422
+    assert set(confirm(api, stop).json()["snapshot"]) == {"报告"}
+    assert "视频" not in api.post(f"/tasks/{key}/sheet/2").text
+
+
+def test_no_positive_detail_for_negated_qualifiers(api):
+    p = draft(api, text="提交未盖章的反馈表和不完整的问卷。")
+    assert set(p["snapshot"]) == {"反馈表", "问卷"}
+
+
+def test_survey_report_type_cites_heading_and_body(api):
+    heading = "软件工程 01班 · 需求调研"
+    body = "报告至少800字，附完整问卷。"
+    p = draft(api, title="需求调研", text=heading + "\n" + body)
+    assert p["snapshot"]["报告类型"]["proof"]["quote"] == heading + "\n" + body
+    assert p["snapshot"]["报告字数下限"]["proof"]["quote"] == body

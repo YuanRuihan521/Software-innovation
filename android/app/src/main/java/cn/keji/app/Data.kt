@@ -363,7 +363,18 @@ class Desk(app: Application) : AndroidViewModel(app) {
         go(Screen.Team)
     }
 
-    fun refreshTeam() = runWork { sheet = JSONObject(api.call("team/import", inviteData(sheet))) }
+    fun refreshTeam() = runWork { reloadSheet() }
+
+    fun prepareShare() = runWork {
+        reloadSheet()
+        sheetDialog = true
+    }
+
+    private suspend fun reloadSheet() {
+        val path = "tasks/$selected/sheet/${sheet.getInt("version")}"
+        val owner = sheet.getBoolean("owner") && teamFrom != Screen.List
+        sheet = JSONObject(if (owner) api.call(path, JSONObject()) else api.call("team/import", inviteData(sheet)))
+    }
 
     fun reply(role: String, status: String, feedback: String) = runWork {
         val data =
